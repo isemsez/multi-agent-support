@@ -1,0 +1,11 @@
+from enum import StrEnum
+
+
+class OrderStatus(StrEnum):
+    CANCELLED = "cancelled"
+    DELIVERED = "delivered"
+    PROCESSING = "processing"
+    SHIPPED = "shipped"
+
+    def __str__(self) -> str:
+        return str(self.value)

@@ -1,0 +1,46 @@
+# Overlay for `make obs`: traces, metrics and dashboards. Ports are on 127.0.0.1 only.
+#
+# Images are pinned by version: a moved `latest` once turned authentication on in Phoenix
+# overnight, and every trace came back 401.
+#
+# Prometheus config is bound per mode: dev scrapes the host app, demo scrapes compose services
+# (docker-compose.demo.yml overrides the mount with infra/prometheus-demo.yml).
+services:
+  phoenix:
+    image: arizephoenix/phoenix:22.1.0
+    ports:
+      - "127.0.0.1:6006:6006"
+    environment:
+      PHOENIX_WORKING_DIR: /home/phoenix
+      # A demo on a developer's machine: no accounts to make. Reachable from this host only.
+      PHOENIX_ENABLE_AUTH: "false"
+    volumes:
+      - phoenix-data:/home/phoenix
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./infra/prometheus-dev.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
+
+volumes:
+  phoenix-data:

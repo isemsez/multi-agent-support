@@ -1,0 +1,16 @@
+# Dashboards of the bot, loaded from infra/grafana/dashboards at start and every 30 seconds.
+# To change one: edit the JSON (or `uv run python scripts/build_dashboard.py`) and wait.
+apiVersion: 1
+
+providers:
+  - name: Support bot
+    orgId: 1
+    folder: Support bot
+    folderUid: support-bot
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen
+      - run: uv run ruff check app mocks evals scripts tests
+      - run: uv run ruff format --check app mocks evals scripts tests
+      - run: uv run mypy
+
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: support
+          POSTGRES_PASSWORD: support
+          POSTGRES_DB: support_bot
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U support -d support_bot"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      ENVIRONMENT: test
+      DATABASE_URL: postgresql+psycopg://support:support@localhost:5432/support_bot
+      REDIS_URL: redis://localhost:6379/0
+      ADMIN_TOKEN: ci-token
+      CHAOS_ENABLED: "true"
+      TRACING_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen
+      - name: Schema (Alembic + checkpointer tables)
+        run: uv run python -m app.bootstrap
+      - name: Tests (unit, integration, contract, e2e on FakeLLM)
+        run: uv run pytest
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: "3.13"
+      - name: Dependency audit
+        run: uvx pip-audit -r uv.lock --disable-pip

@@ -1,0 +1,19 @@
+# Prometheus scrape config for `make dev`: app and mock services run on the host.
+global:
+  scrape_interval: 5s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: support-bot
+    static_configs:
+      - targets: ["host.docker.internal:8000"]
+  # The metrics carry the name of their service themselves (`service`); a target label would
+  # take that name from them.
+  - job_name: mock-services
+    static_configs:
+      - targets:
+          - "host.docker.internal:8001"
+          - "host.docker.internal:8002"
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

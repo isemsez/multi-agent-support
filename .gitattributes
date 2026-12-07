@@ -1,0 +1,3 @@
+# One line ending everywhere: the Makefile, the compose files and the configs bound into
+# Linux containers are read on Linux as they are written here.
+* text=auto eol=lf

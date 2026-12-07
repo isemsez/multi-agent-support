@@ -1,0 +1,85 @@
+.DEFAULT_GOAL := help
+.PHONY: help install infra infra-down infra-reset obs obs-down migrate ingest clients mocks app dev \
+        test test-all lint format check eval replay clean
+
+help:
+	@echo "install     install dependencies"
+	@echo "infra       start Postgres and Redis (docker)"
+	@echo "infra-down  stop Postgres and Redis; infra-reset also drops their data"
+	@echo "obs         start Phoenix, Prometheus and Grafana (docker)"
+	@echo "obs-down    stop those three, keeping what they stored"
+	@echo "migrate     create the database schema"
+	@echo "ingest      build the RAG index from data/knowledge"
+	@echo "mocks       start the two mock services"
+	@echo "app         start the app on http://127.0.0.1:8000"
+	@echo "dev         infra check, mocks and app in one command"
+	@echo "test        unit tests; test-all adds integration, contract and e2e"
+	@echo "lint        ruff check and format check; check adds mypy"
+	@echo "eval        run the golden set on real models"
+	@echo "replay      replay traffic through shadow and canary"
+
+install:
+	uv sync --frozen
+
+infra:
+	docker compose up -d --wait
+
+infra-down:
+	docker compose down
+
+infra-reset:
+	docker compose down -v
+
+# The three services of the overlay by name: `down` over both files would take Postgres and
+# Redis away with them.
+OBS := phoenix prometheus grafana
+OBS_FILES := -f docker-compose.yml -f docker-compose.observability.yml
+
+obs:
+	docker compose $(OBS_FILES) up -d --wait $(OBS)
+
+obs-down:
+	docker compose $(OBS_FILES) stop $(OBS)
+
+migrate:
+	uv run python -m app.bootstrap
+
+ingest:
+	uv run python -m app.rag.ingest
+
+clients:
+	uv run python scripts/generate_clients.py
+
+mocks:
+	uv run python scripts/run_mocks.py
+
+app:
+	uv run python -m app.server
+
+dev:
+	uv run python scripts/dev.py
+
+test:
+	uv run pytest -m "not integration and not contract and not e2e"
+
+test-all:
+	uv run pytest
+
+lint:
+	uv run ruff check app mocks evals scripts tests
+	uv run ruff format --check app mocks evals scripts tests
+
+format:
+	uv run ruff format app mocks evals scripts tests
+
+check: lint
+	uv run mypy
+
+eval:
+	uv run python -m evals.runner
+
+replay:
+	uv run python scripts/replay.py
+
+clean:
+	uv run python scripts/clean_cache.py

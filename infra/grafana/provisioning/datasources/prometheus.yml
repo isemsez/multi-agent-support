@@ -1,0 +1,11 @@
+# The one place the dashboards read from. Provisioned at start: no clicking in a UI.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false

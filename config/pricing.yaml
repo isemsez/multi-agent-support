@@ -1,0 +1,16 @@
+# USD per million tokens. Public API prices of the peak hours: the conservative choice for budgets.
+# Checked against the DeepSeek pricing page in December 2026; update them when the price list changes.
+# A model missing from this list is priced as `default`.
+models:
+  deepseek-flash:
+    input_cache_hit: 0.006
+    input_cache_miss: 0.3
+    output: 1.2
+  deepseek-v4-pro:
+    input_cache_hit: 0.044
+    input_cache_miss: 1.32
+    output: 3.96
+default:
+  input_cache_hit: 0.044
+  input_cache_miss: 1.32
+  output: 3.96

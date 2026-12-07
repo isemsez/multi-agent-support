@@ -1,0 +1,241 @@
+"""Replay cache for evaluations: a repeated run costs nothing and changes nothing."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import os
+from collections.abc import AsyncIterator, Sequence
+from pathlib import Path
+from typing import Any, TypeVar
+
+from pydantic import BaseModel
+
+from app.llm.ledger import report
+from app.llm.structured import structured_call
+from app.llm.types import (
+    ChatMessage,
+    LlmCallRecord,
+    LlmClient,
+    LlmResult,
+    ModelRole,
+    ModelSpec,
+    StreamChunk,
+    Usage,
+    stream_tokens,
+)
+
+T = TypeVar("T", bound=BaseModel)
+
+
+class CachedLlm(LlmClient):
+    """Each answer is recorded under the key of its request and replayed on the next hit."""
+
+    def __init__(self, inner: LlmClient, directory: Path) -> None:
+        self._inner = inner
+        self._directory = directory
+
+    def model_for(self, role: ModelRole) -> ModelSpec:
+        return self._inner.model_for(role)
+
+    async def complete(
+        self,
+        messages: Sequence[ChatMessage],
+        *,
+        role: ModelRole,
+        prompt_id: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        json_mode: bool = False,
+    ) -> LlmResult:
+        spec = self._inner.model_for(role)
+        request = _request(
+            spec, messages, temperature=temperature, max_tokens=max_tokens, json_mode=json_mode
+        )
+        path = self._path(request)
+        entry = await asyncio.to_thread(_read, path)
+        if entry is not None:
+            return _replay(entry, spec, role=role, prompt_id=prompt_id)
+        result = await self._inner.complete(
+            messages,
+            role=role,
+            prompt_id=prompt_id,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            json_mode=json_mode,
+        )
+        await asyncio.to_thread(_write, path, request, _store(result))
+        return result
+
+    async def stream(
+        self,
+        messages: Sequence[ChatMessage],
+        *,
+        role: ModelRole,
+        prompt_id: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+    ) -> AsyncIterator[StreamChunk]:
+        spec = self._inner.model_for(role)
+        request = _request(
+            spec, messages, temperature=temperature, max_tokens=max_tokens, stream=True
+        )
+        path = self._path(request)
+        entry = await asyncio.to_thread(_read, path)
+        if entry is not None:
+            stored = entry["response"]
+            for token in stream_tokens(stored["text"]):
+                yield StreamChunk(delta=token)
+            usage = Usage(**stored["usage"])
+            yield StreamChunk(
+                usage=usage,
+                finish_reason=stored["finish_reason"],
+                usage_estimated=stored["usage_estimated"],
+                cost_usd=stored["cost_usd"],
+            )
+            _replay(entry, spec, role=role, prompt_id=prompt_id, streamed=True)
+            return
+        text = ""
+        async for chunk in self._inner.stream(
+            messages,
+            role=role,
+            prompt_id=prompt_id,
+            temperature=temperature,
+            max_tokens=max_tokens,
+        ):
+            # Only a finished stream is worth replaying, and it arrives with its usage.
+            if chunk.usage is not None and not chunk.delta:
+                stored = {
+                    "text": text,
+                    "usage": _usage(chunk.usage),
+                    "finish_reason": chunk.finish_reason,
+                    "usage_estimated": chunk.usage_estimated,
+                    "cost_usd": chunk.cost_usd,
+                }
+                await asyncio.to_thread(_write, path, request, stored)
+            text += chunk.delta
+            yield chunk
+
+    async def structured(
+        self,
+        messages: Sequence[ChatMessage],
+        schema: type[T],
+        *,
+        role: ModelRole,
+        prompt_id: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+    ) -> T:
+        return await structured_call(
+            self,
+            messages,
+            schema,
+            role=role,
+            prompt_id=prompt_id,
+            temperature=temperature,
+            max_tokens=max_tokens,
+        )
+
+    async def close(self) -> None:
+        close = getattr(self._inner, "close", None)
+        if close is not None:
+            await close()
+
+    def _path(self, request: dict[str, Any]) -> Path:
+        canonical = json.dumps(request, ensure_ascii=False, sort_keys=True)
+        digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        return self._directory / digest[:2] / f"{digest}.json"
+
+
+def _request(
+    spec: ModelSpec,
+    messages: Sequence[ChatMessage],
+    *,
+    temperature: float | None,
+    max_tokens: int | None,
+    json_mode: bool = False,
+    stream: bool = False,
+) -> dict[str, Any]:
+    return {
+        "provider": spec.provider,
+        "model": spec.model,
+        "messages": list(messages),
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+        "json_mode": json_mode,
+        "stream": stream,
+    }
+
+
+def _usage(usage: Usage) -> dict[str, int]:
+    return {
+        "prompt_tokens": usage.prompt_tokens,
+        "completion_tokens": usage.completion_tokens,
+        "cached_prompt_tokens": usage.cached_prompt_tokens,
+    }
+
+
+def _store(result: LlmResult) -> dict[str, Any]:
+    return {
+        "text": result.text,
+        "usage": _usage(result.usage),
+        "finish_reason": result.finish_reason,
+        "usage_estimated": result.usage_estimated,
+        "cost_usd": result.cost_usd,
+    }
+
+
+def _replay(
+    entry: dict[str, Any],
+    spec: ModelSpec,
+    *,
+    role: ModelRole,
+    prompt_id: str | None,
+    streamed: bool = False,
+) -> LlmResult:
+    stored = entry["response"]
+    usage = Usage(**stored["usage"])
+    # A replayed call still counts for the turn at the price it cost when it was recorded.
+    report(
+        LlmCallRecord(
+            role=role,
+            model=spec.model,
+            provider=spec.provider,
+            prompt_id=prompt_id,
+            usage=usage,
+            cost_usd=stored["cost_usd"],
+            latency_ms=0,
+            streamed=streamed,
+        )
+    )
+    return LlmResult(
+        text=stored["text"],
+        model=entry["request"]["model"],
+        provider=spec.provider,
+        usage=usage,
+        latency_ms=0,
+        cost_usd=stored["cost_usd"],
+        finish_reason=stored["finish_reason"],
+        usage_estimated=stored["usage_estimated"],
+        from_cache=True,
+    )
+
+
+def _read(path: Path) -> dict[str, Any] | None:
+    try:
+        entry: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        # A missing or corrupt entry is a miss.
+        return None
+    return entry
+
+
+def _write(path: Path, request: dict[str, Any], response: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(
+        json.dumps({"request": request, "response": response}, ensure_ascii=False, indent=1),
+        encoding="utf-8",
+    )
+    os.replace(temporary, path)

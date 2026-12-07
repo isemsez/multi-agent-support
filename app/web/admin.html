@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Пульт оператора — служба поддержки</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <strong>Пульт оператора</strong>
+      <span class="muted">одобрения, обращения, состояние релиза</span>
+    </div>
+    <form id="sign-in" class="controls">
+      <input id="token" type="password" placeholder="Токен администратора" aria-label="Токен" size="28" autocomplete="off">
+      <button id="connect" type="submit">Войти</button>
+      <a class="ghost" href="/">В чат</a>
+    </form>
+  </header>
+
+  <main class="console">
+    <p id="flash" class="flash"></p>
+
+    <section id="approvals-section">
+      <h2>Заявки на одобрение</h2>
+      <p class="muted">Действие с необратимым эффектом ждёт решения. Срок заявки — 24 часа.</p>
+      <div id="approvals"></div>
+    </section>
+
+    <section>
+      <h2>Обращения</h2>
+      <p class="muted">Диалоги, переданные оператору. «Вернуть боту» снимает передачу: следующее сообщение клиента снова ведёт бот.</p>
+      <div id="tickets"></div>
+    </section>
+
+    <section>
+      <h2>Наблюдаемость</h2>
+      <p class="muted">Что и как делал сервис: ходы, решения узлов, вызовы моделей и сервисов. Текста сообщений там нет, личные данные замаскированы.</p>
+      <div id="observability" class="links"><span class="muted">Ссылки появятся после входа.</span></div>
+    </section>
+  </main>
+
+  <script src="/static/admin.js"></script>
+</body>
+</html>

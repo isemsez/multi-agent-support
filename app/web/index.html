@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Служба поддержки — диалог с ботом</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <strong>Служба поддержки</strong>
+      <span class="muted">диалог ведёт бот</span>
+    </div>
+    <div class="controls">
+      <label class="muted" for="customer">Клиент</label>
+      <select id="customer"></select>
+      <button id="new-dialogue" type="button" class="ghost">Новый диалог</button>
+      <a class="ghost" href="/admin">Пульт оператора</a>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="chat">
+      <div id="banner" class="banner hidden" role="status"></div>
+      <div id="messages" class="messages" aria-live="polite"></div>
+      <div id="question" class="question hidden"></div>
+      <form id="compose" class="compose" autocomplete="off">
+        <input id="text" maxlength="2000" placeholder="Например: где мой заказ ORD-1001?" aria-label="Сообщение">
+        <button id="send" type="submit">Отправить</button>
+      </form>
+      <p id="notice" class="notice muted"></p>
+    </section>
+
+    <aside class="trace">
+      <h2>Ход обработки</h2>
+      <ol id="steps" class="steps"></ol>
+      <dl id="summary" class="summary"></dl>
+    </aside>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

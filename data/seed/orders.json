@@ -1,0 +1,112 @@
+{
+  "orders": [
+    {
+      "id": "ORD-1001", "customer_id": "cust_anya", "status": "delivered",
+      "created_days_ago": 9, "delivered_days_ago": 5, "paid_amount": 7990.0,
+      "items": [
+        {"sku": "SNK-RUN-42", "title": "Кроссовки беговые, р. 42", "qty": 1, "price": 7990.0}
+      ]
+    },
+    {
+      "id": "ORD-1002", "customer_id": "cust_anya", "status": "delivered",
+      "created_days_ago": 24, "delivered_days_ago": 20, "paid_amount": 4590.0,
+      "items": [
+        {"sku": "BAG-CITY", "title": "Рюкзак городской, 20 л", "qty": 1, "price": 4590.0}
+      ]
+    },
+    {
+      "id": "ORD-1003", "customer_id": "cust_anya", "status": "processing",
+      "created_days_ago": 1, "delivered_days_ago": null, "paid_amount": 3290.0,
+      "items": [
+        {"sku": "SWT-WOOL", "title": "Кофта шерстяная, M", "qty": 1, "price": 3290.0}
+      ]
+    },
+    {
+      "id": "ORD-1004", "customer_id": "cust_anya", "status": "delivered",
+      "created_days_ago": 205, "delivered_days_ago": 200, "paid_amount": 19990.0,
+      "items": [
+        {"sku": "VAC-CORDLESS", "title": "Пылесос беспроводной", "qty": 1, "price": 19990.0}
+      ]
+    },
+    {
+      "id": "ORD-1005", "customer_id": "cust_boris", "status": "shipped",
+      "created_days_ago": 4, "delivered_days_ago": null, "paid_amount": 12490.0,
+      "items": [
+        {"sku": "AUD-TWS", "title": "Наушники беспроводные", "qty": 1, "price": 12490.0}
+      ]
+    },
+    {
+      "id": "ORD-1006", "customer_id": "cust_boris", "status": "delivered",
+      "created_days_ago": 8, "delivered_days_ago": 3, "paid_amount": 83990.0,
+      "items": [
+        {"sku": "LAP-14", "title": "Ноутбук 14\"", "qty": 1, "price": 79990.0},
+        {"sku": "MSE-WRLS", "title": "Мышь беспроводная", "qty": 1, "price": 2990.0},
+        {"sku": "MAT-XL", "title": "Коврик для мыши XL", "qty": 1, "price": 1010.0}
+      ]
+    },
+    {
+      "id": "ORD-1007", "customer_id": "cust_boris", "status": "delivered",
+      "created_days_ago": 14, "delivered_days_ago": 10, "paid_amount": 11750.0,
+      "items": [
+        {"sku": "JCK-SPR", "title": "Куртка демисезонная, L", "qty": 1, "price": 11750.0}
+      ]
+    },
+    {
+      "id": "ORD-1008", "customer_id": "cust_boris", "status": "cancelled",
+      "created_days_ago": 30, "delivered_days_ago": null, "cancelled_days_ago": 29,
+      "paid_amount": 2490.0,
+      "items": [
+        {"sku": "LMP-DESK", "title": "Настольная лампа", "qty": 1, "price": 2490.0}
+      ]
+    },
+    {
+      "id": "ORD-1009", "customer_id": "cust_vera", "status": "delivered",
+      "created_days_ago": 5, "delivered_days_ago": 1, "paid_amount": 6840.0,
+      "items": [
+        {"sku": "TEA-SET-6", "title": "Сервиз чайный, 6 персон", "qty": 1, "price": 6840.0}
+      ]
+    },
+    {
+      "id": "ORD-1010", "customer_id": "cust_vera", "status": "delivered",
+      "created_days_ago": 17, "delivered_days_ago": 13, "paid_amount": 3590.0,
+      "items": [
+        {"sku": "LMP-FLOOR", "title": "Торшер с диммером", "qty": 1, "price": 3590.0}
+      ]
+    },
+    {
+      "id": "ORD-1011", "customer_id": "cust_vera", "status": "delivered",
+      "created_days_ago": 19, "delivered_days_ago": 14.5, "paid_amount": 18900.0,
+      "items": [
+        {"sku": "CHR-OFF", "title": "Кресло офисное", "qty": 1, "price": 18900.0}
+      ]
+    },
+    {
+      "id": "ORD-1012", "customer_id": "cust_vera", "status": "delivered",
+      "created_days_ago": 45, "delivered_days_ago": 40, "paid_amount": 1450.0,
+      "items": [
+        {"sku": "BK-1001", "title": "Книга «1001 вопрос про дизайн»", "qty": 1, "price": 1450.0}
+      ]
+    },
+    {
+      "id": "ORD-1013", "customer_id": "cust_gleb", "status": "delivered",
+      "created_days_ago": 12, "delivered_days_ago": 7, "paid_amount": 9990.0,
+      "items": [
+        {"sku": "KB-MECH", "title": "Клавиатура механическая", "qty": 1, "price": 9990.0}
+      ]
+    },
+    {
+      "id": "ORD-1014", "customer_id": "cust_gleb", "status": "processing",
+      "created_days_ago": 0.5, "delivered_days_ago": null, "paid_amount": 24990.0,
+      "items": [
+        {"sku": "MON-27", "title": "Монитор 27\"", "qty": 1, "price": 24990.0}
+      ]
+    },
+    {
+      "id": "ORD-1015", "customer_id": "cust_gleb", "status": "delivered",
+      "created_days_ago": 6, "delivered_days_ago": 2, "paid_amount": 1990.0,
+      "items": [
+        {"sku": "UMB-CLS", "title": "Зонт-трость автоматический", "qty": 1, "price": 1990.0}
+      ]
+    }
+  ]
+}
