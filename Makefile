@@ -2,10 +2,15 @@
 .PHONY: help install infra infra-down infra-reset obs obs-down migrate ingest clients mocks app dev \
         test test-all lint format check eval replay clean
 
+# The three services of the observability overlay, and the whole project: base file and overlay.
+OBS := phoenix prometheus grafana
+OBS_FILES := -f docker-compose.yml -f docker-compose.observability.yml
+
 help:
 	@echo "install     install dependencies"
 	@echo "infra       start Postgres and Redis (docker)"
-	@echo "infra-down  stop Postgres and Redis; infra-reset also drops their data"
+	@echo "infra-down  stop Postgres and Redis"
+	@echo "infra-reset stop everything and drop all data, the observability stack included"
 	@echo "obs         start Phoenix, Prometheus and Grafana (docker)"
 	@echo "obs-down    stop those three, keeping what they stored"
 	@echo "migrate     create the database schema"
@@ -27,13 +32,10 @@ infra:
 infra-down:
 	docker compose down
 
+# Over both files. A stopped container of the overlay outlives `down -v` of the base file,
+# and cannot be started again on the network that went with it.
 infra-reset:
-	docker compose down -v
-
-# The three services of the overlay by name: `down` over both files would take Postgres and
-# Redis away with them.
-OBS := phoenix prometheus grafana
-OBS_FILES := -f docker-compose.yml -f docker-compose.observability.yml
+	docker compose $(OBS_FILES) down -v
 
 obs:
 	docker compose $(OBS_FILES) up -d --wait $(OBS)
