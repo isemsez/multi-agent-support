@@ -29,7 +29,9 @@ def database_url_for_tests() -> str:
 
 
 def test_redis_url() -> str:
-    base = os.environ.get("TEST_REDIS_URL") or Settings(_env_file=None).redis_url
+    if os.environ.get("TEST_REDIS_URL"):
+        return os.environ["TEST_REDIS_URL"]
+    base = Settings(_env_file=None).redis_url
     return base.rsplit("/", 1)[0] + f"/{TEST_REDIS_DB}"
 
 
@@ -45,10 +47,14 @@ async def recreate_database(admin_url: str, name: str) -> None:
 
 @pytest.fixture(scope="session")
 def test_db_url() -> Iterator[str]:
-    """Drop and rebuild the test database from migrations, then add the checkpoint tables."""
+    """Drop and rebuild the test database from migrations, then add the checkpoint tables.
+
+    `TEST_DATABASE_URL` and `TEST_REDIS_URL` put both elsewhere — another database and another
+    index — so that two runs of the suite can go at once without dropping each other's tables.
+    """
     url = database_url_for_tests()
-    admin_url = url.rsplit("/", 1)[0] + "/postgres"
-    run_async(recreate_database(admin_url, TEST_DATABASE))
+    admin_url, name = url.rsplit("/", 1)
+    run_async(recreate_database(f"{admin_url}/postgres", name))
     run_async(bootstrap.prepare(url))
     yield url
 
@@ -56,10 +62,9 @@ def test_db_url() -> Iterator[str]:
 @pytest.fixture(scope="session")
 def empty_db_url(test_db_url: str) -> Iterator[str]:
     """A database with no schema, for the readiness checks."""
-    name = TEST_DATABASE + "_empty"
-    admin_url = test_db_url.rsplit("/", 1)[0] + "/postgres"
-    url = test_db_url.rsplit("/", 1)[0] + "/" + name
-    run_async(recreate_database(admin_url, name))
+    admin_url, name = test_db_url.rsplit("/", 1)
+    url = f"{admin_url}/{name}_empty"
+    run_async(recreate_database(f"{admin_url}/postgres", f"{name}_empty"))
     yield url
 
 

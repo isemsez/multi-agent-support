@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 .PHONY: help install infra infra-down infra-reset obs obs-down migrate ingest pricing clients mocks app shadow dev \
-        test test-all lint format check eval eval-dry eval-h1 eval-h2 eval-h3 eval-compare eval-review replay \
-        rollback clean
+        test test-all lint format check eval eval-dry eval-h1 eval-h2 eval-h3 eval-compare eval-review traffic replay \
+        rollback cleanup clean
 
 # The three services of the observability overlay, and the whole project: base file and overlay.
 OBS := phoenix prometheus grafana
@@ -20,15 +20,18 @@ help:
 	@echo "mocks       start the two mock services"
 	@echo "app         start the app on http://127.0.0.1:8000"
 	@echo "shadow      start the shadow worker: live turns replayed on the candidate (port 8003)"
-	@echo "dev         infra check, mocks, app and shadow worker in one command"
+	@echo "dev         infra check, mocks, app and shadow worker in one command; dev ARGS=--no-shadow"
 	@echo "test        unit tests; test-all adds integration, contract and e2e"
 	@echo "lint        ruff check and format check; check adds mypy"
 	@echo "eval        run the golden set on real models: eval ARGS=\"--arm no-rag --tag faq\""
 	@echo "eval-dry    the same without a model, on the cases the keyword rules carry"
 	@echo "eval-h1..3  the arms of one hypothesis, stable first; eval-compare first=<run> second=<run>"
 	@echo "eval-review the sample a person checks: eval-review run=<run> [read=1]"
-	@echo "replay      replay traffic through shadow and canary"
+	@echo "traffic     write made-up dialogues: traffic ARGS=\"--count 60\""
+	@echo "replay      send dialogues to the running app: replay ARGS=\"--family refund --limit 10\""
 	@echo "rollback    take a release back: rollback target=prompts|index|variant to=<value>"
+	@echo "cleanup     what has been kept too long: says what would go; cleanup ARGS=--apply erases"
+	@echo "clean       drop the Redis caches; clean ARGS=--answers adds the answers of the models"
 
 install:
 	uv sync --frozen
@@ -72,7 +75,7 @@ shadow:
 	uv run python -m app.rollout.worker
 
 dev:
-	uv run python scripts/dev.py
+	uv run python scripts/dev.py $(ARGS)
 
 test:
 	uv run pytest -m "not integration and not contract and not e2e"
@@ -123,13 +126,21 @@ eval-review:
 	@test -n "$(run)" || { echo "usage: make eval-review run=<run> [read=1]"; exit 2; }
 	uv run python -m evals.review "$(run)" $(if $(read),--read)
 
+# ARGS go to the script as they are: make replay ARGS="--family refund --limit 10"
 replay:
-	uv run python scripts/replay.py
+	uv run python scripts/replay.py $(ARGS)
+
+traffic:
+	uv run python scripts/generate_traffic.py $(ARGS)
 
 # Works whether the application runs or not. by=<name> and reason=<text> go into the journal.
 rollback:
 	@test -n "$(target)" -a -n "$(to)" || { echo "usage: make rollback target=prompts|index|variant to=<value>"; exit 2; }
 	uv run python scripts/rollback.py --target "$(target)" --to "$(to)" $(if $(by),--by "$(by)") $(if $(reason),--reason "$(reason)")
 
+# Says what would go. To erase it: make cleanup ARGS=--apply
+cleanup:
+	uv run python scripts/cleanup.py $(ARGS)
+
 clean:
-	uv run python scripts/clean_cache.py
+	uv run python scripts/clean_cache.py $(ARGS)
