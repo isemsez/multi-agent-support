@@ -1,4 +1,7 @@
-"""Knowledge: an answer written only from the found chunks, and a judge of whether it was."""
+"""Knowledge: an answer written only from the found chunks, and a judge of whether it was.
+
+Closed book — for an experiment — the answer is written from what the model knows alone.
+"""
 
 from __future__ import annotations
 
@@ -10,6 +13,9 @@ from pydantic import BaseModel, Field
 from app.llm.types import ChatMessage, LlmClient, LlmError
 from app.orchestrator.state import RetrievedChunk
 from app.prompts import PromptRegistry
+
+#: The prompt of the closed book: the same consultant without the knowledge base.
+BARE_ANSWER = "knowledge.answer_bare"
 
 
 class Groundedness(BaseModel):
@@ -40,10 +46,15 @@ class KnowledgeAgent:
         chunks: Sequence[RetrievedChunk],
         *,
         emit: Callable[[str], None] | None = None,
+        closed_book: bool = False,
     ) -> str:
-        """Write the answer; with `emit` it is streamed and each piece passed on at once."""
-        prompt = self._prompts.render("knowledge.answer", text=query, chunks=context(chunks))
-        prompt_id = f"knowledge.answer@{prompt.version}"
+        """Write the answer; with `emit` it is streamed and each piece passed on at once.
+
+        Closed book, there is no base to answer from: the model writes from what it knows.
+        """
+        name = BARE_ANSWER if closed_book else "knowledge.answer"
+        prompt = self._prompts.render(name, text=query, chunks=context(chunks))
+        prompt_id = f"{name}@{prompt.version}"
         messages: Sequence[ChatMessage] = prompt.messages
         if emit is None:
             return (await self._llm.complete(messages, role="answer", prompt_id=prompt_id)).text

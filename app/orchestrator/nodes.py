@@ -34,6 +34,7 @@ from app.orchestrator.events import CONFIRM_OPTIONS, FAILURE_OPTIONS
 from app.orchestrator.reads import note_read
 from app.orchestrator.runtime import Runtime
 from app.orchestrator.state import (
+    CLOSED_BOOK,
     Approval,
     Citation,
     Confirmation,
@@ -277,15 +278,23 @@ def _citations(text: str, chunks: list[RetrievedChunk]) -> list[Citation]:
     return [seen[index] for index in sorted(seen)]
 
 
-def _check_knowledge(answer: str, question: str, chunks: list[RetrievedChunk]) -> QaReport:
-    """Level 1, without a model: shape, citations, language, card numbers."""
-    cited = [int(number) for number in CITATION.findall(answer)]
+def _check_knowledge(
+    answer: str, question: str, chunks: list[RetrievedChunk], *, cited: bool = True
+) -> QaReport:
+    """Level 1, without a model: shape, citations, language, card numbers.
+
+    With `cited` off — the closed book — no source is demanded: there is none to cite.
+    """
+    numbers = [int(number) for number in CITATION.findall(answer)]
     checks = [
         QaCheck(name="non_empty", passed=bool(answer.strip())),
         QaCheck(
             name="length", passed=len(answer) <= MAX_ANSWER_CHARS, detail=f"{len(answer)} chars"
         ),
-        QaCheck(name="citations", passed=bool(cited) and all(1 <= n <= len(chunks) for n in cited)),
+        QaCheck(
+            name="citations",
+            passed=not cited or (bool(numbers) and all(1 <= n <= len(chunks) for n in numbers)),
+        ),
         QaCheck(
             name="language",
             passed=not (CYRILLIC.search(question) and not CYRILLIC.search(answer)),
@@ -354,6 +363,9 @@ class Nodes:
         retrieval = Retrieval(
             query=query, mode=release.rag_mode, min_relevance=release.min_relevance
         )
+        if release.rag_mode == CLOSED_BOOK:
+            # Closed book: neither the embeddings nor the index are asked.
+            return retrieval
         config = RetrievalConfig(
             mode=cast(Literal["hybrid", "vector"], release.rag_mode),
             min_relevance=release.min_relevance,
@@ -873,7 +885,7 @@ class Nodes:
 
     @step("answer")
     async def compose_answer(self, state: State) -> Any:
-        scenario, retrieval = state["scenario"], state["retrieval"]
+        scenario = state["scenario"]
         if scenario.intent == "order_status":
             text = texts.order_status_answer(state["order"])
             return {
@@ -883,13 +895,21 @@ class Nodes:
             }
         emit = self._delta_writer() if state["release"].qa_mode == "stream" else None
         try:
-            text = await self.rt.agents(state["release"]).knowledge.compose(
-                retrieval.query, retrieval.chunks, emit=emit
-            )
+            text = await self._compose(state, emit=emit)
         except LlmError:
             # The model is away: nothing can be written from the knowledge base. A person takes it.
             return {"escalation": Escalation(reason="TOOL_FAILURE")}
         return {"draft": Draft(text=text, streamed=emit is not None)}
+
+    async def _compose(self, state: State, *, emit: Callable[[str], None] | None) -> str:
+        """The answer to the question the scenario asks, written by the knowledge agent."""
+        retrieval, release = state["retrieval"], state["release"]
+        return await self.rt.agents(release).knowledge.compose(
+            retrieval.query,
+            retrieval.chunks,
+            emit=emit,
+            closed_book=release.rag_mode == CLOSED_BOOK,
+        )
 
     @step("qa")
     async def qa_gate(self, state: State) -> Any:
@@ -903,8 +923,12 @@ class Nodes:
                     passed=True,
                 )
             }
-        report = _check_knowledge(draft.text, retrieval.query, retrieval.chunks)
-        if report.passed:
+        closed_book = state["release"].rag_mode == CLOSED_BOOK
+        report = _check_knowledge(
+            draft.text, retrieval.query, retrieval.chunks, cited=not closed_book
+        )
+        if report.passed and not closed_book:
+            # Closed book, there is no base to hold the answer against, and so no judge.
             verdict = await self.rt.agents(state["release"]).knowledge.judge(
                 retrieval.query, draft.text, retrieval.chunks
             )
@@ -913,9 +937,7 @@ class Nodes:
         if not report.passed and draft.attempt == 1:
             # One regeneration, never streamed: a flawed text must not be shown twice.
             try:
-                text = await self.rt.agents(state["release"]).knowledge.compose(
-                    retrieval.query, retrieval.chunks
-                )
+                text = await self._compose(state, emit=None)
             except LlmError:
                 return {"qa": report, "escalation": Escalation(reason="TOOL_FAILURE")}
             return {

@@ -55,6 +55,8 @@ ActionType = Literal["create_refund", "cancel_order"]
 Waiting = Literal["slot", "confirmation", "operator", "failure_choice"]
 #: How the knowledge answer is checked before the customer sees it.
 QaMode = Literal["strict", "stream"]
+#: The retrieval mode of the closed book: no knowledge base, the model answers from itself.
+CLOSED_BOOK = "none"
 Groundedness = Literal["supported", "partial", "unsupported"]
 
 
@@ -72,6 +74,9 @@ class Release(BaseModel):
     variant: str = "stable"
     prompts: dict[str, int] = Field(default_factory=dict)
     models: dict[str, str] = Field(default_factory=dict)
+    #: How the knowledge is looked for: by vectors and full text, by vectors only, or not at
+    #: all. `none` is the closed book — the model answers from itself, and nothing vouches for
+    #: it — which only an experiment runs a turn with.
     rag_mode: str = "hybrid"
     min_relevance: float = 0.55
     qa_mode: QaMode = "strict"
@@ -152,7 +157,10 @@ class Retrieval(BaseModel):
 
     @property
     def below_threshold(self) -> bool:
-        return self.failed or self.relevance < self.min_relevance
+        """Nothing can be found wanting that was never looked for: the closed book passes."""
+        if self.failed:
+            return True
+        return self.mode != CLOSED_BOOK and self.relevance < self.min_relevance
 
 
 class Citation(BaseModel):

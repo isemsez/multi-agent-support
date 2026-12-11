@@ -1,13 +1,16 @@
-"""Knowledge answers: written from the found chunks and checked before the customer sees them."""
+"""Knowledge answers: written from the found chunks and checked before the customer sees them;
+closed book, written from the model alone, with only the checks that need no base."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import pytest
 
 from app.llm.types import LlmUnavailableError
 from app.orchestrator import texts
+from app.rag.embeddings import FakeEmbedder
 from tests.integration.orchestrator.conftest import (
     Harness,
     done_of,
@@ -199,3 +202,58 @@ async def test_a_rewrite_that_cannot_be_made_is_handed_over_too(harness: Harness
 
     assert ticket_of(events)["reason"] == "TOOL_FAILURE"
     assert all("Ответ без источника" not in str(event.data) for event in events)
+
+
+class CountingEmbedder:
+    """The embedder of the harness, behind a count of how many times it was asked."""
+
+    def __init__(self, inner: FakeEmbedder) -> None:
+        self._inner = inner
+        self.calls = 0
+
+    async def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        self.calls += 1
+        return await self._inner.embed(texts)
+
+
+def closed_book(harness: Harness) -> CountingEmbedder:
+    """The arm of an experiment that has no knowledge base: the model answers from itself."""
+    harness.release = harness.release.model_copy(update={"rag_mode": "none"})
+    counting = CountingEmbedder(harness.runtime.embedder)
+    harness.runtime.embedder = counting
+    routes(harness.llm, "faq")
+    return counting
+
+
+async def test_closed_book_the_model_answers_alone_and_nothing_vouches_for_it(
+    harness: Harness,
+) -> None:
+    counting = closed_book(harness)
+    harness.llm.says("answer", "Обычно товар возвращают в течение тридцати дней.")
+
+    events = await harness.send("В течение скольких дней можно вернуть товар?")
+
+    assert message_of(events) == "Обычно товар возвращают в течение тридцати дней."
+    # No source is cited, because none was looked for: the embeddings were never asked.
+    assert citations_of(events) == []
+    assert counting.calls == 0
+    assert done_of(events)["outcome"] == "answered"
+    # No judge either: what is there to hold the answer against?
+    assert [record.role for record in harness.llm.calls] == ["router", "answer"]
+    assert harness.llm.requests[-1].prompt_id == "knowledge.answer_bare@1"
+    stats = await harness.stats()
+    assert stats[0]["prompts"]["used"] == ["knowledge.answer_bare@1", "router.classify@1"]
+
+
+async def test_closed_book_keeps_the_checks_that_need_no_base(harness: Harness) -> None:
+    closed_book(harness)
+    harness.llm.says("answer", "Списали с карты 4111 1111 1111 1111.", times=1)
+    harness.llm.says("answer", "Списание видно в приложении банка.")
+
+    events = await harness.send("С чего списались деньги?")
+
+    # The first draft named a card number: rewritten once, and never shown.
+    assert harness.llm.count("answer") == 2
+    assert message_of(events) == "Списание видно в приложении банка."
+    assert harness.llm.count("groundedness") == 0
+    assert done_of(events)["outcome"] == "answered"

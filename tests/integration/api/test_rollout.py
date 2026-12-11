@@ -173,6 +173,7 @@ async def test_versions_show_every_prompt_its_versions_and_who_pins_it(rollout: 
         "action.extract_slots",
         "action.read_confirmation",
         "knowledge.answer",
+        "knowledge.answer_bare",
         "knowledge.groundedness",
         "router.classify",
     }
@@ -192,6 +193,13 @@ async def test_versions_show_every_prompt_its_versions_and_who_pins_it(rollout: 
     ) == (
         None,
         1,
+    )
+    # The closed book of an experiment: no variant names it, so nothing pins it.
+    bare = prompts["knowledge.answer_bare"]
+    assert (bare["versions"], bare["pinned_by"], bare["pins"]) == (
+        [1],
+        None,
+        {"candidate": None, "stable": None},
     )
     assert {row["name"] for row in versions["variants"]} == {"stable", "candidate"}
     candidate = next(row for row in versions["variants"] if row["name"] == "candidate")

@@ -56,7 +56,7 @@ async def test_the_prompts_go_back_to_a_version(releases: Releases, harness: Har
     rolled = await Rollback(releases, by="operator").run("prompts", "1", reason="v2 rambles")
 
     # Every prompt of the repository has a version 1, so every one of them is pinned there.
-    assert rolled.said == "5 prompts run at version 1"
+    assert rolled.said == f"{len(PromptRegistry().ids())} prompts run at version 1"
     assert (await releases.of(await harness.saved())).prompts == dict.fromkeys(
         PromptRegistry().ids(), 1
     )
