@@ -14,8 +14,8 @@ jobs:
         with:
           python-version: "3.13"
       - run: uv sync --frozen
-      - run: uv run ruff check app mocks evals scripts tests
-      - run: uv run ruff format --check app mocks evals scripts tests
+      - run: uv run ruff check app mocks evals scripts tests migrations
+      - run: uv run ruff format --check app mocks evals scripts tests migrations
       - run: uv run mypy
 
   test:
@@ -58,7 +58,7 @@ jobs:
       - run: uv sync --frozen
       - name: Schema (Alembic + checkpointer tables)
         run: uv run python -m app.bootstrap
-      - name: Tests (unit, integration, contract, e2e on FakeLLM)
+      - name: Tests (unit, integration and contract, on FakeLLM)
         run: uv run pytest
 
   audit:

@@ -114,11 +114,11 @@ test-all:
 	uv run pytest
 
 lint:
-	uv run ruff check app mocks evals scripts tests
-	uv run ruff format --check app mocks evals scripts tests
+	uv run ruff check app mocks evals scripts tests migrations
+	uv run ruff format --check app mocks evals scripts tests migrations
 
 format:
-	uv run ruff format app mocks evals scripts tests
+	uv run ruff format app mocks evals scripts tests migrations
 
 check: lint
 	uv run mypy
