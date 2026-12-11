@@ -150,8 +150,16 @@ class OllamaEmbedder:
         return vectors
 
 
+#: How similar two texts are that share no stem at all. A real model keeps unrelated texts at
+#: 0.25–0.40 and puts related ones at 0.64–0.78 (bge-m3, on this knowledge base); without this
+#: the fake would hold every pair in one narrow band, and a threshold would not mean in a test
+#: what it means in a run.
+UNRELATED = 0.35
+
+
 class FakeEmbedder:
-    """Deterministic hashed bag of stems: similar texts get similar vectors, without a model."""
+    """Deterministic hashed bag of stems, with a part every text shares: similar texts get
+    similar vectors, without a model."""
 
     model = "fake-embedder"
     dimension = 1024
@@ -163,6 +171,10 @@ class FakeEmbedder:
         counts = Counter(tokenize(text))
         result = [0.0] * self.dimension
         for stem, count in counts.items():
-            bucket = int(hashlib.md5(stem.encode("utf-8")).hexdigest(), 16) % self.dimension
+            bucket = int(hashlib.md5(stem.encode("utf-8")).hexdigest(), 16) % (self.dimension - 1)
             result[bucket] += 1.0 + math.log(count)
+        # The last component is the same for every text. Once normalised, two texts that share a
+        # stem sit `UNRELATED` above two that share none.
+        length = math.sqrt(sum(value * value for value in result))
+        result[-1] = length * math.sqrt(UNRELATED / (1 - UNRELATED))
         return normalize(result)

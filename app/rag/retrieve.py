@@ -85,20 +85,40 @@ STOPWORDS = frozenset(
         "было",
         "были",
         "будет",
-        "будет",
         "какой",
         "какая",
         "какое",
         "какие",
         "какого",
+        "каком",
         "какую",
         "каким",
         "какими",
+        "каковых",
         "который",
         "которая",
+        "которое",
         "которые",
+        "которого",
+        "которой",
+        "которых",
+        "которую",
+        "которым",
+        "которыми",
+        "сколько",
+        "когда",
+        "где",
+        "куда",
+        "кто",
+        "почему",
+        "откуда",
     ]
 )
+
+#: How far a full lexical match lifts the best vector match. It vouches for that match; on its
+#: own it is only words in common — "два", "плюс" and "год" are common words — so it never
+#: makes a question relevant by itself. Calibrated by `scripts/calibrate_retrieval.py`.
+LEXICAL_MATCH_BONUS = 0.10
 
 
 @dataclass(frozen=True, slots=True)
@@ -238,11 +258,12 @@ class Retriever:
             ref.score = scores.get(chunk_id, 0.0)
         ranked = sorted(found.values(), key=lambda ref: (-ref.score, -ref.cosine))
 
-        # Relevance is an absolute signal, not a rank: the best cosine similarity, or a full
-        # lexical match of two content words or more. Rank fusion alone cannot tell hit from miss.
+        # Relevance is an absolute signal, not a rank: the best cosine similarity, lifted by a
+        # full lexical match of two content words or more. Rank fusion alone cannot tell hit from
+        # miss — and neither can the lexical match alone, however full.
         relevance = max((ref.cosine for ref in found.values()), default=0.0)
         if exact_match and len(content_tokens(query)) >= 2:
-            relevance = 1.0
+            relevance += LEXICAL_MATCH_BONUS
         return RetrievalResult(
             query=query,
             mode=self.config.mode,

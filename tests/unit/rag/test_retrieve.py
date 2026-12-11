@@ -6,7 +6,7 @@ from uuid import UUID
 
 import pytest
 
-from app.rag.embeddings import FakeEmbedder, tokenize
+from app.rag.embeddings import UNRELATED, FakeEmbedder, tokenize
 from app.rag.retrieve import (
     and_tsquery,
     content_tokens,
@@ -70,3 +70,25 @@ def test_fake_embedder_is_deterministic_and_prefers_shared_words() -> None:
     assert first == same
     assert cosine(first, related) > cosine(first, unrelated)
     assert tokenize("Возврата ТОВАРОМ") == ["возвр", "товар"]
+
+
+def test_question_words_are_not_evidence_that_the_base_answers() -> None:
+    # "Сколько", "когда" and "где" ask; they do not say what is asked about.
+    assert content_tokens("Сколько будет два плюс два?") == ["два", "плюс", "два"]
+    assert content_tokens("Когда вернутся деньги?") == ["вернутся", "деньги"]
+    assert content_tokens("В каком году основан город?") == ["году", "основан", "город"]
+
+
+def test_the_fake_embedder_puts_unrelated_texts_where_a_model_puts_them() -> None:
+    """Not at zero: a real model keeps 0.25–0.40 between texts that have nothing in common."""
+    embedder = FakeEmbedder()
+
+    def cosine(left: str, right: str) -> float:
+        pairs = zip(embedder.vector(left), embedder.vector(right), strict=True)
+        return sum(x * y for x, y in pairs)
+
+    assert cosine("рецепт борща", "прогноз погоды") == pytest.approx(UNRELATED)
+    assert cosine("срок возврата товара", "срок возврата товара") == pytest.approx(1.0)
+    # A question against the text that answers it: well above two texts with nothing in common.
+    shared = cosine("срок возврата товара", "в течение какого срока можно вернуть товар")
+    assert UNRELATED + 0.1 < shared < 1.0

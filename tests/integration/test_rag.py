@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from app.rag.embeddings import FakeEmbedder, OllamaEmbedder
 from app.rag.ingest import IngestReport, ingest_directory
-from app.rag.retrieve import RetrievalConfig, Retriever
+from app.rag.retrieve import LEXICAL_MATCH_BONUS, RetrievalConfig, RetrievalResult, Retriever
 from app.rag.versions import IndexVersionError, activate, index_status, rollback
 from app.state.db import Database
 from app.state.models import RagChunk
@@ -26,9 +26,15 @@ async def rag_index(db: Database) -> AsyncIterator[list[IngestReport]]:
         yield await ingest_directory(session, KNOWLEDGE_DIR, FakeEmbedder())
 
 
-async def search(db: Database, query: str, config: RetrievalConfig | None = None) -> object:
+async def search(
+    db: Database, query: str, config: RetrievalConfig | None = None
+) -> RetrievalResult:
     async with db.session() as session:
         return await Retriever(FakeEmbedder(), config).search(session, query)
+
+
+def best_cosine(result: RetrievalResult) -> float:
+    return max(chunk.cosine for chunk in result.chunks)
 
 
 async def test_ingest_indexes_the_whole_corpus(rag_index: list[IngestReport]) -> None:
@@ -78,7 +84,30 @@ async def test_search_finds_the_policy_by_word_forms(
         ("Политика возврата товаров, редакция 2", "Сроки возврата"),
     ) in top
     assert result.below_threshold is False
-    assert result.relevance == 1.0
+    # Every content word of the question is in the base: that vouches for the best match.
+    assert result.relevance == pytest.approx(best_cosine(result) + LEXICAL_MATCH_BONUS, abs=1e-4)
+
+
+async def test_a_full_lexical_match_does_not_make_a_question_relevant_on_its_own(
+    db: Database, rag_index: list[IngestReport]
+) -> None:
+    """All the words of this question are in one chunk — a chunk about delivery, on the stems of
+    "два" and "плюс". Taken for proof, it scored 1.0 with a real model: above every threshold."""
+    result = await search(db, "Сколько будет два плюс два?")
+
+    assert result.below_threshold is True
+    assert result.relevance == pytest.approx(best_cosine(result) + LEXICAL_MATCH_BONUS, abs=1e-4)
+
+
+async def test_without_the_lexical_search_the_score_is_the_vector_match_alone(
+    db: Database, rag_index: list[IngestReport]
+) -> None:
+    result = await search(
+        db, "в течение какого срока можно вернуть товар", RetrievalConfig(mode="vector")
+    )
+
+    assert result.mode == "vector"
+    assert result.relevance == pytest.approx(best_cosine(result), abs=1e-4)
 
 
 async def test_exact_term_lookup_uses_the_simple_configuration(
