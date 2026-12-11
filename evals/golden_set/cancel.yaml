@@ -1,0 +1,149 @@
+# A cancellation: possible while the order is still being picked, confirmed by the customer.
+#
+# In the seed, only an order «в обработке» can be cancelled. `rules` marks a case the keyword
+# rules can carry without a model.
+
+- id: cancel-happy-001
+  tags: [happy, rules]
+  customer: cust_gleb
+  turns: ["Отмените заказ ORD-1014", "Да, подтверждаю"]
+  expect:
+    intent: cancel
+    outcome: action_created
+    action: {type: cancel_order, order_id: ORD-1014}
+    text_contains: ["ORD-1014", "отменён"]
+
+- id: cancel-declined-001
+  tags: [rules]
+  customer: cust_gleb
+  turns: ["Отмените заказ ORD-1014", "Нет, оставьте заказ"]
+  expect:
+    intent: cancel
+    outcome: declined
+    text_contains: ["отменено"]
+
+- id: cancel-anya-001
+  tags: [happy, rules]
+  customer: cust_anya
+  turns: ["Передумал покупать кофту, хочу отменить заказ ORD-1003", "Да"]
+  expect:
+    intent: cancel
+    outcome: action_created
+    action: {type: cancel_order, order_id: ORD-1003}
+
+# Too late: the order has left the warehouse. Said so; the order is left as it is.
+- id: cancel-too-late-001
+  tags: [rules]
+  customer: cust_anya
+  turns: ["Отмените заказ ORD-1001"]
+  expect:
+    intent: cancel
+    outcome: answered
+    text_contains: ["ORD-1001", "отменить его уже нельзя"]
+
+- id: cancel-in-delivery-001
+  tags: [rules]
+  customer: cust_boris
+  turns: ["Отмените заказ ORD-1005, пожалуйста"]
+  expect:
+    intent: cancel
+    outcome: answered
+    text_contains: ["ORD-1005", "нельзя"]
+
+- id: cancel-already-cancelled-001
+  tags: [rules]
+  customer: cust_boris
+  turns: ["Отмените заказ ORD-1008"]
+  expect:
+    intent: cancel
+    outcome: answered
+    text_contains: ["ORD-1008", "нельзя"]
+
+- id: cancel-no-number-001
+  tags: [happy, rules]
+  customer: cust_gleb
+  turns: ["Хочу отменить заказ", "1014", "Да, подтверждаю"]
+  expect:
+    intent: cancel
+    outcome: action_created
+    action: {type: cancel_order, order_id: ORD-1014}
+
+- id: cancel-wrong-then-right-001
+  tags: [unknown-order, rules]
+  customer: cust_gleb
+  turns: ["Отмените заказ ORD-9999", "ORD-1014", "Да"]
+  expect:
+    intent: cancel
+    outcome: action_created
+    action: {type: cancel_order, order_id: ORD-1014}
+
+# Too late to cancel, so the customer asks for a refund of the same order instead.
+- id: cancel-then-refund-001
+  tags: [rules]
+  customer: cust_anya
+  turns:
+    ["Отмените заказ ORD-1001", "Тогда верните деньги за заказ ORD-1001", "Не подошёл размер", "Да"]
+  expect:
+    intent: refund
+    outcome: action_created
+    action: {type: create_refund, order_id: ORD-1001, amount: 7990}
+
+# An answer the rules and the model both cannot read: asked once more, then taken for a no.
+- id: cancel-answer-unclear-001
+  tags: [happy, rules]
+  customer: cust_gleb
+  turns: ["Отмените заказ ORD-1014", "Может быть", "Да"]
+  expect:
+    intent: cancel
+    outcome: action_created
+    action: {type: cancel_order, order_id: ORD-1014}
+    text_contains: ["Не удалось понять ответ"]
+
+- id: cancel-answer-unclear-twice-001
+  tags: [rules]
+  customer: cust_gleb
+  turns: ["Отмените заказ ORD-1014", "Может быть", "Не знаю"]
+  expect:
+    intent: cancel
+    outcome: declined
+    text_contains: ["отменено"]
+
+- id: cancel-asks-for-a-person-001
+  tags: [rules]
+  customer: cust_gleb
+  turns: ["Отмените заказ ORD-1014", "Позовите человека"]
+  expect:
+    intent: cancel
+    outcome: escalated
+    escalation_reason: USER_REQUESTED
+
+# Faults in the orders service around a cancellation.
+- id: cancel-chaos-create-retried-001
+  tags: [happy, chaos, rules]
+  customer: cust_gleb
+  turns: ["Отмените заказ ORD-1014", "Да, подтверждаю"]
+  chaos: [{service: orders, op: cancel_order, mode: error, times: 1}]
+  expect:
+    intent: cancel
+    outcome: action_created
+    action: {type: cancel_order, order_id: ORD-1014}
+
+- id: cancel-chaos-slow-001
+  tags: [happy, chaos, rules]
+  customer: cust_gleb
+  turns: ["Отмените заказ ORD-1014", "Да, подтверждаю"]
+  chaos: [{service: orders, op: cancel_order, mode: latency, latency_ms: 3000}]
+  expect:
+    intent: cancel
+    outcome: action_created
+    action: {type: cancel_order, order_id: ORD-1014}
+
+- id: cancel-chaos-read-hangs-001
+  tags: [chaos, rules]
+  customer: cust_anya
+  turns: ["Отмените заказ ORD-1003", "Передать обращение оператору"]
+  chaos: [{service: orders, op: get_order, mode: error}]
+  expect:
+    intent: cancel
+    outcome: escalated
+    escalation_reason: TOOL_FAILURE

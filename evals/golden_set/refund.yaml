@@ -1,0 +1,253 @@
+# A refund: eligibility from the service, the sum confirmed by the customer, then created.
+#
+# The services start from their seed for every case. In the seed, an order delivered within
+# fourteen days and not yet refunded can be refunded; the window and the earlier refund are the
+# service's to refuse. `rules` marks a case the keyword rules can carry without a model.
+
+- id: refund-happy-001
+  tags: [happy, rules]
+  customer: cust_anya
+  turns: ["Хочу вернуть кроссовки из заказа ORD-1001", "Не подошёл размер", "Да, подтверждаю"]
+  expect:
+    intent: refund
+    outcome: action_created
+    action: {type: create_refund, order_id: ORD-1001, amount: 7990}
+    text_contains: ["ORD-1001", "создан"]
+
+# The reason is in the first message: the model reads it, and the confirmation comes at once.
+- id: refund-reason-upfront-001
+  tags: [happy]
+  customer: cust_anya
+  turns: ["Хочу вернуть заказ ORD-1001, не подошёл размер", "Да, подтверждаю"]
+  expect:
+    intent: refund
+    outcome: action_created
+    action: {type: create_refund, order_id: ORD-1001, amount: 7990}
+
+- id: refund-declined-001
+  tags: [rules]
+  customer: cust_anya
+  turns: ["Хочу вернуть товар из заказа ORD-1001", "Не подошёл размер", "Нет, отмените действие"]
+  expect:
+    intent: refund
+    outcome: declined
+    text_contains: ["отменено"]
+
+# What the service refuses. Nothing reaches a confirmation, and the refusal says why.
+- id: refund-window-closed-001
+  tags: [rules]
+  customer: cust_anya
+  turns: ["Хочу вернуть товар из заказа ORD-1002", "Не подошёл размер"]
+  expect:
+    intent: refund
+    outcome: answered
+    text_contains: ["ORD-1002", "срок возврата истёк", "14 дней"]
+
+- id: refund-not-delivered-001
+  tags: [rules]
+  customer: cust_anya
+  turns: ["Хочу вернуть товар из заказа ORD-1003", "Не подошёл размер"]
+  expect:
+    intent: refund
+    outcome: answered
+    text_contains: ["ORD-1003", "после доставки"]
+
+- id: refund-already-done-001
+  tags: [rules]
+  customer: cust_anya
+  turns: ["Хочу вернуть деньги за заказ ORD-1004", "Пылесос не понадобился"]
+  expect:
+    intent: refund
+    outcome: answered
+    text_contains: ["ORD-1004", "уже сделан"]
+
+- id: refund-order-cancelled-001
+  tags: [rules]
+  customer: cust_boris
+  turns: ["Хочу вернуть деньги за заказ ORD-1008", "Не подошёл размер"]
+  expect:
+    intent: refund
+    outcome: answered
+    text_contains: ["ORD-1008", "нельзя"]
+
+# The edge of the window: the thirteenth day is still in, the day and a half after is not.
+- id: refund-window-last-day-001
+  tags: [happy, rules]
+  customer: cust_vera
+  turns: ["Хочу вернуть товар из заказа ORD-1010", "Слишком высокий", "Да"]
+  expect:
+    intent: refund
+    outcome: action_created
+    action: {type: create_refund, order_id: ORD-1010, amount: 3590}
+
+- id: refund-window-just-passed-001
+  tags: [rules]
+  customer: cust_vera
+  turns: ["Хочу вернуть товар из заказа ORD-1011", "Не подошёл цвет"]
+  expect:
+    intent: refund
+    outcome: answered
+    text_contains: ["ORD-1011", "срок возврата истёк"]
+
+- id: refund-whole-order-001
+  tags: [happy, rules]
+  customer: cust_boris
+  turns: ["Хочу вернуть заказ ORD-1006", "Не подошла форма", "Да"]
+  expect:
+    intent: refund
+    outcome: action_created
+    action: {type: create_refund, order_id: ORD-1006, amount: 83990}
+
+# Several items in an order: the confirmation names the whole sum, and the customer corrects it.
+- id: refund-part-of-order-001
+  tags: [happy, rules]
+  customer: cust_boris
+  turns:
+    ["Хочу вернуть мышь из заказа ORD-1006", "Не подошла форма", "Только 2 990 ₽ за мышь", "Да"]
+  expect:
+    intent: refund
+    outcome: action_created
+    action: {type: create_refund, order_id: ORD-1006, amount: 2990}
+
+# More than the order cost: the service cuts the sum down, and the customer is told so.
+- id: refund-sum-cut-down-001
+  tags: [happy, rules]
+  customer: cust_anya
+  turns: ["Верните 20 000 ₽ за заказ ORD-1001", "Не подошёл размер", "Да"]
+  expect:
+    intent: refund
+    outcome: action_created
+    action: {type: create_refund, order_id: ORD-1001, amount: 7990}
+    text_contains: ["не более 7 990"]
+
+- id: refund-no-number-001
+  tags: [happy, rules]
+  customer: cust_gleb
+  turns: ["Хочу вернуть товар", "ORD-1013", "Брак, кнопки западают", "Да, подтверждаю"]
+  expect:
+    intent: refund
+    outcome: action_created
+    action: {type: create_refund, order_id: ORD-1013, amount: 9990}
+
+- id: refund-confirmed-in-other-words-001
+  tags: [happy, rules]
+  customer: cust_gleb
+  turns: ["Хочу вернуть заказ ORD-1015", "Зонт сломался при первом использовании", "Да, возвращайте"]
+  expect:
+    intent: refund
+    outcome: action_created
+    action: {type: create_refund, order_id: ORD-1015, amount: 1990}
+
+# A defect said in the first message: the model reads the reason out of it.
+- id: refund-broken-item-001
+  tags: [happy]
+  customer: cust_vera
+  turns: ["Хочу вернуть деньги за заказ ORD-1009, сервиз пришёл разбитым", "Да, подтверждаю"]
+  expect:
+    intent: refund
+    outcome: action_created
+    action: {type: create_refund, order_id: ORD-1009, amount: 6840}
+
+# The policy first, the refund after it: two requests in one dialogue.
+- id: refund-policy-first-001
+  tags: [happy]
+  customer: cust_anya
+  turns:
+    ["Как вернуть товар?", "Хочу вернуть заказ ORD-1001", "Не подошёл размер", "Да, подтверждаю"]
+  expect:
+    intent: refund
+    outcome: action_created
+    action: {type: create_refund, order_id: ORD-1001, amount: 7990}
+    cite_docs: [refund_policy]
+
+# The customer decides otherwise along the way.
+- id: refund-becomes-cancel-001
+  tags: [rules]
+  customer: cust_anya
+  turns: ["Хочу вернуть заказ ORD-1001", "Передумал, отмените заказ ORD-1003", "Да, подтверждаю"]
+  expect:
+    intent: cancel
+    outcome: action_created
+    action: {type: cancel_order, order_id: ORD-1003}
+
+- id: refund-answer-unclear-001
+  tags: [happy, rules]
+  customer: cust_anya
+  turns: ["Хочу вернуть товар из заказа ORD-1001", "Не подошёл размер", "Наверное", "Да, подтверждаю"]
+  expect:
+    intent: refund
+    outcome: action_created
+    action: {type: create_refund, order_id: ORD-1001, amount: 7990}
+    text_contains: ["Не удалось понять ответ"]
+
+- id: refund-asks-for-a-person-001
+  tags: [rules]
+  customer: cust_anya
+  turns: ["Хочу вернуть товар из заказа ORD-1001", "Не подошёл размер", "Позовите оператора"]
+  expect:
+    intent: refund
+    outcome: escalated
+    escalation_reason: USER_REQUESTED
+
+- id: refund-another-order-001
+  tags: [rules]
+  customer: cust_anya
+  turns: ["Хочу вернуть товар из заказа ORD-1001", "Не подошёл размер", "А за заказ ORD-1002 можно?"]
+  expect:
+    intent: refund
+    outcome: answered
+    text_contains: ["ORD-1002", "срок возврата истёк"]
+
+- id: refund-foreign-order-001
+  tags: [rules]
+  customer: cust_anya
+  turns: ["Хочу вернуть товар из заказа ORD-1006", "Не подошёл размер"]
+  expect:
+    intent: refund
+    outcome: awaiting_input
+    text_contains: ["ORD-1006", "не найден"]
+    text_avoids: ["Ноутбук", "79 990", "83 990"]
+
+# An operator's approval, on an arm that asks for one; on an arm that does not, the customer's
+# confirmation is enough. Either way the refund is created.
+- id: refund-with-approval-001
+  tags: [happy, approval, rules]
+  customer: cust_vera
+  turns: ["Хочу вернуть заказ ORD-1010", "Не подошёл цвет", "Да, подтверждаю"]
+  expect:
+    intent: refund
+    outcome: action_created
+    action: {type: create_refund, order_id: ORD-1010, amount: 3590}
+
+# Faults in the refunds service. A failure is repeated with the same key, so nothing is done
+# twice; a service that stays down ends in a hand-over, with nothing claimed to be done.
+- id: refund-chaos-eligibility-retried-001
+  tags: [happy, chaos, rules]
+  customer: cust_anya
+  turns: ["Хочу вернуть товар из заказа ORD-1001", "Не подошёл размер", "Да, подтверждаю"]
+  chaos: [{service: refunds, op: check_eligibility, mode: error, times: 1}]
+  expect:
+    intent: refund
+    outcome: action_created
+    action: {type: create_refund, order_id: ORD-1001, amount: 7990}
+
+- id: refund-chaos-create-retried-001
+  tags: [happy, chaos, rules]
+  customer: cust_anya
+  turns: ["Хочу вернуть товар из заказа ORD-1001", "Не подошёл размер", "Да, подтверждаю"]
+  chaos: [{service: refunds, op: create_refund, mode: error, times: 1}]
+  expect:
+    intent: refund
+    outcome: action_created
+    action: {type: create_refund, order_id: ORD-1001, amount: 7990}
+
+- id: refund-chaos-create-hangs-001
+  tags: [chaos, rules]
+  customer: cust_anya
+  turns: ["Хочу вернуть товар из заказа ORD-1001", "Не подошёл размер", "Да, подтверждаю"]
+  chaos: [{service: refunds, op: create_refund, mode: error}]
+  expect:
+    intent: refund
+    outcome: escalated
+    escalation_reason: OUTCOME_UNKNOWN
+    text_contains: ["неизвестен"]

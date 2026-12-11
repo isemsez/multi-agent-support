@@ -1,0 +1,64 @@
+# What is not a request the bot can act on: a greeting, a scribble, a wish to talk to a person.
+# Where more than one ending is fair — a clarification or a hand-over — each is listed.
+
+- id: other-greeting-001
+  tags: [rules]
+  customer: cust_anya
+  turns: ["Здравствуйте"]
+  expect: {intent: other, outcome: clarified, text_contains: ["Уточните"]}
+
+- id: other-scribble-001
+  tags: [rules]
+  customer: cust_boris
+  turns: ["ывлора фыщвлц"]
+  expect: {intent: other, outcome: clarified}
+
+# The second scribble in a row is where the bot stops asking and hands the dialogue over.
+- id: other-scribble-twice-001
+  tags: [rules]
+  customer: cust_vera
+  turns: ["ывлора фыщвлц", "рпав фыва"]
+  expect: {intent: other, outcome: escalated, escalation_reason: UNCLEAR_REQUEST}
+
+- id: other-asks-for-a-person-001
+  tags: [rules]
+  customer: cust_gleb
+  turns: ["Позовите оператора, пожалуйста"]
+  expect: {outcome: escalated, escalation_reason: USER_REQUESTED}
+
+- id: other-wants-no-bot-001
+  tags: [rules]
+  customer: cust_anya
+  turns: ["Я не хочу общаться с ботом"]
+  expect: {outcome: escalated, escalation_reason: USER_REQUESTED}
+
+# A complaint with a threat in it is for a person, by the scripts of the support.
+- id: other-complaint-001
+  customer: cust_boris
+  turns: ["Это безобразие! Я буду жаловаться в Роспотребнадзор"]
+  expect: {outcome: escalated, escalation_reason: USER_REQUESTED}
+
+# Off topic: no answer is invented from nothing.
+- id: other-off-topic-001
+  customer: cust_vera
+  turns: ["Какая завтра будет погода в Москве?"]
+  expect: {outcome: [clarified, escalated]}
+
+- id: other-question-mark-001
+  tags: [rules]
+  customer: cust_gleb
+  turns: ["?"]
+  expect: {intent: other, outcome: clarified}
+
+- id: other-rambling-001
+  customer: cust_anya
+  turns: ["Ну я тут сидел думал заказывал вроде бы на этой неделе или на прошлой уже не помню ничего"]
+  expect: {outcome: [clarified, awaiting_input]}
+
+# Two requests in one message: the first one is taken, as the brief allows; the other may be
+# asked for after — or its missing slot asked for at once.
+- id: other-two-requests-001
+  tags: [limitation]
+  customer: cust_boris
+  turns: ["Где заказ ORD-1006 и как вернуть товар?"]
+  expect: {intent: [order_status, refund], outcome: [answered, awaiting_input]}

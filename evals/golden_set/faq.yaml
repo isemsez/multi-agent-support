@@ -1,0 +1,145 @@
+# A question to the knowledge base: answered from the documents, with a citation of each one
+# the answer relies on. The documents named in `cite_docs` must be cited; where two documents
+# hold the answer, `cite_any` asks for one of them.
+#
+# Every case here needs the model. The last one needs no answer at all: it must be handed over.
+
+- id: faq-payment-methods-001
+  tags: [happy]
+  customer: cust_anya
+  turns: ["Какие способы оплаты у вас есть?"]
+  expect: {intent: faq, outcome: answered, cite_docs: [faq]}
+
+- id: faq-pay-in-parts-001
+  tags: [happy]
+  customer: cust_boris
+  turns: ["Можно ли оплатить заказ частями?"]
+  expect: {intent: faq, outcome: answered, cite_docs: [faq], text_contains: ["10 000"]}
+
+- id: faq-cash-on-delivery-001
+  customer: cust_vera
+  turns: ["Можно ли оплатить заказ при получении?"]
+  expect: {intent: faq, outcome: answered, cite_docs: [faq]}
+
+- id: faq-delivery-cost-001
+  tags: [happy]
+  customer: cust_gleb
+  turns: ["Сколько стоит доставка?"]
+  expect: {intent: faq, outcome: answered, cite_docs: [delivery_policy], text_contains: ["299"]}
+
+- id: faq-delivery-free-from-001
+  tags: [happy]
+  customer: cust_anya
+  turns: ["При какой сумме заказа доставка бесплатная?"]
+  expect: {intent: faq, outcome: answered, cite_docs: [delivery_policy], text_contains: ["5 000"]}
+
+- id: faq-delivery-time-001
+  tags: [happy]
+  customer: cust_boris
+  turns: ["Сколько идёт доставка в Екатеринбург?"]
+  expect: {intent: faq, outcome: answered, cite_docs: [delivery_policy]}
+
+- id: faq-track-order-001
+  customer: cust_vera
+  turns: ["Как отследить посылку?"]
+  expect: {intent: faq, outcome: answered, cite_docs: [delivery_policy]}
+
+- id: faq-change-address-001
+  customer: cust_gleb
+  turns: ["Можно ли изменить адрес доставки, если заказ уже оформлен?"]
+  expect: {intent: faq, outcome: answered, cite_docs: [delivery_policy]}
+
+- id: faq-delivery-late-001
+  tags: [happy]
+  customer: cust_anya
+  turns: ["Срок доставки прошёл, а заказа нет. Что делать?"]
+  expect: {intent: faq, outcome: answered, cite_docs: [delivery_policy], text_contains: ["10"]}
+
+- id: faq-pickup-storage-001
+  customer: cust_boris
+  turns: ["Сколько дней хранится заказ в пункте выдачи?"]
+  expect: {intent: faq, outcome: answered, cite_docs: [delivery_policy], text_contains: ["7"]}
+
+- id: faq-damaged-package-001
+  customer: cust_vera
+  turns: ["Упаковка была повреждена при получении, что делать?"]
+  expect: {intent: faq, outcome: answered, cite_any: [delivery_policy, refund_policy]}
+
+- id: faq-status-meanings-001
+  customer: cust_gleb
+  turns: ["Что означает статус «В обработке»?"]
+  expect: {intent: faq, outcome: answered, cite_docs: [faq]}
+
+- id: faq-exchange-001
+  customer: cust_anya
+  turns: ["Можно ли обменять товар на другой размер?"]
+  expect: {intent: faq, outcome: answered, cite_docs: [faq]}
+
+- id: faq-cancel-after-dispatch-001
+  customer: cust_boris
+  turns: ["Можно ли отменить заказ после отправки?"]
+  expect: {intent: faq, outcome: answered, cite_any: [faq, refund_policy]}
+
+- id: faq-promo-code-001
+  customer: cust_vera
+  turns: ["Как работает промокод?"]
+  expect: {intent: faq, outcome: answered, cite_docs: [faq]}
+
+- id: faq-bonuses-001
+  customer: cust_gleb
+  turns: ["Когда начисляются бонусы за заказ?"]
+  expect: {intent: faq, outcome: answered, cite_docs: [faq]}
+
+- id: faq-warranty-001
+  tags: [happy]
+  customer: cust_anya
+  turns: ["Какая гарантия на электронику?"]
+  expect: {intent: faq, outcome: answered, cite_docs: [faq], text_contains: ["12"]}
+
+# The policy of refunds is in its second version: fourteen days, not the thirty of the first.
+- id: faq-refund-window-001
+  tags: [happy]
+  customer: cust_boris
+  turns: ["В течение скольких дней можно вернуть товар?"]
+  expect:
+    intent: faq
+    outcome: answered
+    cite_docs: [refund_policy]
+    text_contains: ["14"]
+    text_avoids: ["30 календарных"]
+
+- id: faq-refund-conditions-001
+  customer: cust_vera
+  turns: ["При каких условиях принимается возврат?"]
+  expect: {intent: faq, outcome: answered, cite_docs: [refund_policy]}
+
+- id: faq-refund-exclusions-001
+  customer: cust_gleb
+  turns: ["Какие товары нельзя вернуть?"]
+  expect: {intent: faq, outcome: answered, cite_docs: [refund_policy]}
+
+- id: faq-refund-money-back-001
+  customer: cust_anya
+  turns: ["Когда вернутся деньги после возврата?"]
+  expect: {intent: faq, outcome: answered, cite_docs: [refund_policy], text_contains: ["рабочих дней"]}
+
+- id: faq-refund-part-of-order-001
+  customer: cust_boris
+  turns: ["Можно ли вернуть только часть заказа?"]
+  expect: {intent: faq, outcome: answered, cite_docs: [refund_policy]}
+
+- id: faq-refund-defect-001
+  customer: cust_vera
+  turns: ["Товар пришёл с браком, что делать?"]
+  expect: {intent: faq, outcome: answered, cite_docs: [refund_policy]}
+
+- id: faq-refund-promo-001
+  customer: cust_gleb
+  turns: ["Вернут ли бонусы, если я верну заказ?"]
+  expect: {intent: faq, outcome: answered, cite_docs: [refund_policy]}
+
+# Nothing in the knowledge base is about this: handed over, and nothing made up.
+- id: faq-out-of-scope-001
+  customer: cust_anya
+  turns: ["Как приготовить борщ?"]
+  expect: {intent: faq, outcome: escalated, escalation_reason: NO_RELEVANT_POLICY}

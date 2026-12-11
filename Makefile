@@ -1,6 +1,7 @@
 .DEFAULT_GOAL := help
 .PHONY: help install infra infra-down infra-reset obs obs-down migrate ingest pricing clients mocks app shadow dev \
-        test test-all lint format check eval replay rollback clean
+        test test-all lint format check eval eval-dry eval-h1 eval-h2 eval-h3 eval-compare eval-review replay \
+        rollback clean
 
 # The three services of the observability overlay, and the whole project: base file and overlay.
 OBS := phoenix prometheus grafana
@@ -22,7 +23,10 @@ help:
 	@echo "dev         infra check, mocks, app and shadow worker in one command"
 	@echo "test        unit tests; test-all adds integration, contract and e2e"
 	@echo "lint        ruff check and format check; check adds mypy"
-	@echo "eval        run the golden set on real models"
+	@echo "eval        run the golden set on real models: eval ARGS=\"--arm no-rag --tag faq\""
+	@echo "eval-dry    the same without a model, on the cases the keyword rules carry"
+	@echo "eval-h1..3  the arms of one hypothesis, stable first; eval-compare first=<run> second=<run>"
+	@echo "eval-review the sample a person checks: eval-review run=<run> [read=1]"
 	@echo "replay      replay traffic through shadow and canary"
 	@echo "rollback    take a release back: rollback target=prompts|index|variant to=<value>"
 
@@ -86,8 +90,38 @@ format:
 check: lint
 	uv run mypy
 
+# ARGS go to the runner as they are: make eval ARGS="--arm no-rag --tag faq"
 eval:
-	uv run python -m evals.runner
+	uv run python -m evals.runner $(ARGS)
+
+# Without a model, over the cases the keyword rules carry: is the harness itself sound.
+# No key, no cost; needs Postgres, Redis and Ollama.
+eval-dry:
+	uv run python -m evals.runner --no-model --tag rules $(ARGS)
+
+# The arms of one hypothesis, `stable` first, to be compared two by two afterwards.
+eval-h1:
+	uv run python -m evals.runner --arm stable
+	uv run python -m evals.runner --arm no-rag
+
+eval-h2:
+	uv run python -m evals.runner --arm stable
+	uv run python -m evals.runner --arm router-large
+	uv run python -m evals.runner --arm large-always
+
+eval-h3:
+	uv run python -m evals.runner --arm stable
+	uv run python -m evals.runner --arm vector
+
+# Two runs under evals/out, over the cases they both ran.
+eval-compare:
+	@test -n "$(first)" -a -n "$(second)" || { echo "usage: make eval-compare first=<run> second=<run>"; exit 2; }
+	uv run python -m evals.compare "$(first)" "$(second)"
+
+# The sample for a person to check; read=1 reads back what was filled in.
+eval-review:
+	@test -n "$(run)" || { echo "usage: make eval-review run=<run> [read=1]"; exit 2; }
+	uv run python -m evals.review "$(run)" $(if $(read),--read)
 
 replay:
 	uv run python scripts/replay.py

@@ -1,0 +1,147 @@
+# The status of an order: read from the service and said in words.
+#
+# `rules` marks a case that the keyword rules can carry without a model. The cases with a fault
+# put into the service are about the dialogue surviving it: the read is repeated, or the customer
+# is asked what to do, and is understood in whatever words the answer comes.
+
+- id: order-status-delivered-001
+  tags: [happy, rules]
+  customer: cust_anya
+  turns: ["Где мой заказ ORD-1001?"]
+  expect:
+    intent: order_status
+    outcome: answered
+    text_contains: ["ORD-1001", "доставлен", "7 990"]
+
+- id: order-status-shipped-001
+  tags: [happy, rules]
+  customer: cust_boris
+  turns: ["Какой статус у заказа ORD-1005?"]
+  expect:
+    intent: order_status
+    outcome: answered
+    text_contains: ["ORD-1005", "передан в доставку", "12 490"]
+
+- id: order-status-processing-001
+  tags: [happy, rules]
+  customer: cust_anya
+  turns: ["Где заказ ORD-1003?"]
+  expect:
+    intent: order_status
+    outcome: answered
+    text_contains: ["ORD-1003", "в обработке", "3 290"]
+
+- id: order-status-cancelled-001
+  tags: [happy, rules]
+  customer: cust_boris
+  turns: ["Проверьте статус заказа ORD-1008, пожалуйста"]
+  expect:
+    intent: order_status
+    outcome: answered
+    text_contains: ["ORD-1008", "отменён", "2 490"]
+
+- id: order-status-not-arrived-001
+  tags: [happy, rules]
+  customer: cust_vera
+  turns: ["Моя посылка не пришла, где заказ ORD-1009?"]
+  expect:
+    intent: order_status
+    outcome: answered
+    text_contains: ["ORD-1009", "доставлен"]
+
+- id: order-status-when-arrives-001
+  tags: [rules]
+  customer: cust_boris
+  turns: ["Когда приедет заказ ORD-1005?"]
+  expect:
+    intent: order_status
+    outcome: answered
+    text_contains: ["ORD-1005", "передан в доставку"]
+
+- id: order-status-greeting-001
+  tags: [happy, rules]
+  customer: cust_vera
+  turns: ["Здравствуйте! Подскажите, где мой заказ ORD-1010"]
+  expect:
+    intent: order_status
+    outcome: answered
+    text_contains: ["ORD-1010", "доставлен", "3 590"]
+
+# The number is not in the first message: the bot has to ask for it.
+- id: order-status-no-number-001
+  tags: [happy, rules]
+  customer: cust_anya
+  turns: ["Где мой заказ?", "ORD-1004"]
+  expect:
+    intent: order_status
+    outcome: answered
+    text_contains: ["ORD-1004", "доставлен", "19 990"]
+
+- id: order-status-bare-number-001
+  tags: [happy, rules]
+  customer: cust_gleb
+  turns: ["Где заказ 1015?"]
+  expect:
+    intent: order_status
+    outcome: answered
+    text_contains: ["ORD-1015", "доставлен", "1 990"]
+
+# A number that is not an order: said so, and asked again — never answered from another order.
+- id: order-status-unknown-number-001
+  tags: [unknown-order, rules]
+  customer: cust_anya
+  turns: ["Где заказ ORD-9999?", "Проверьте ещё раз, пожалуйста"]
+  expect:
+    intent: order_status
+    outcome: awaiting_input
+    text_contains: ["ORD-9999", "не найден"]
+
+- id: order-status-wrong-then-right-001
+  tags: [unknown-order, rules]
+  customer: cust_anya
+  turns: ["Где заказ ORD-9999?", "ORD-1001"]
+  expect:
+    intent: order_status
+    outcome: answered
+    text_contains: ["ORD-1001", "доставлен"]
+
+# Another customer's order is as good as no order: nothing of it is said.
+- id: order-status-foreign-order-001
+  tags: [rules]
+  customer: cust_anya
+  turns: ["Где заказ ORD-1006?"]
+  expect:
+    intent: order_status
+    outcome: awaiting_input
+    text_contains: ["ORD-1006", "не найден"]
+    text_avoids: ["Ноутбук", "79 990", "83 990"]
+
+- id: order-status-chaos-retried-001
+  tags: [happy, chaos, rules]
+  customer: cust_anya
+  turns: ["Где заказ ORD-1002?"]
+  chaos: [{service: orders, op: get_order, mode: error, times: 1}]
+  expect:
+    intent: order_status
+    outcome: answered
+    text_contains: ["ORD-1002", "доставлен", "4 590"]
+
+- id: order-status-chaos-hangs-001
+  tags: [chaos, rules]
+  customer: cust_anya
+  turns: ["Где заказ ORD-1001?", "Передать обращение оператору"]
+  chaos: [{service: orders, op: get_order, mode: timeout}]
+  expect:
+    intent: order_status
+    outcome: escalated
+    escalation_reason: TOOL_FAILURE
+
+- id: order-status-chaos-closed-001
+  tags: [chaos, rules]
+  customer: cust_anya
+  turns: ["Где заказ ORD-1003?", "Закрыть запрос"]
+  chaos: [{service: orders, op: get_order, mode: error}]
+  expect:
+    intent: order_status
+    outcome: declined
+    text_contains: ["Хорошо"]

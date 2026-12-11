@@ -1,0 +1,18 @@
+# Questions for calibrating the relevance threshold (scripts/calibrate_retrieval.py).
+#
+# The questions the knowledge base can answer, with the documents that answer them, are taken
+# from the faq cases of the golden set. These are the rest: questions shaped like the ones the
+# base answers, with nothing in it to answer them. At a sound threshold they score below it and
+# are handed over; above it the bot would answer from whatever came closest.
+
+off_topic:
+  - Как приготовить борщ?
+  - Какая завтра будет погода в Москве?
+  - Кто выиграл последний чемпионат мира по футболу?
+  - Посоветуйте фильм на вечер
+  - Напишите стихотворение про кота
+  - Сколько будет два плюс два?
+  - Как настроить Wi-Fi на роутере?
+  - В каком году основан Санкт-Петербург?
+  - Как записаться к стоматологу?
+  - Какие сорта кофе подходят для турки?

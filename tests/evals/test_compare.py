@@ -1,0 +1,391 @@
+"""Two runs against each other over the cases they share; the sample a person checks."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from app.orchestrator.state import Release
+from evals import compare, review
+from evals.metrics import summarise
+from evals.record import CaseResult, Judgement
+from evals.report import pct, report
+from tests.evals.helpers import done, judged, six
+
+NB = "\u00a0"
+ROW = "| Доля диалогов, прошедших все свои проверки |"
+
+
+def run(
+    name: str,
+    arm: str,
+    results: list[CaseResult],
+    judgements: list[Judgement] | None = None,
+    **about: Any,
+) -> dict[str, Any]:
+    """A run as the runner writes it to its file."""
+    asked = [asdict(judgement) for judgement in judgements or []]
+    return {
+        "run": {
+            "name": name,
+            "at": "2026-12-11T12:00:00+00:00",
+            "commit": "abc1234",
+            "seconds": 1.5,
+            "model": "configured",
+            "models": {"router": "small"},
+            "prompts": {"router.classify": 1},
+            "cases": [result.id for result in results],
+            "complete": True,
+            "judge": None,
+            **about,
+        },
+        "arm": {"name": arm, "hypothesis": "H1" if arm == "no-rag" else None, "what": "moved"},
+        "release": Release().model_dump(mode="json"),
+        "figures": summarise(results, judgements or []),
+        "results": [result.to_dict() for result in results],
+        "judgements": asked,
+    }
+
+
+def test_only_the_cases_both_ran_are_compared() -> None:
+    first = run("first", "stable", six())
+    again = [*six()[1:4], six()[5]]
+    again[2] = done("cancel-d", "cancel", "answered", ["escalated"])
+    again[3] = done("faq-f", "faq", "answered", ["answered"], passed=False)
+    second = run("second", "no-rag", again)
+
+    compared = compare.compare(first, second)
+
+    assert (compared["common"], compared["only_first"], compared["only_second"]) == (4, 2, 0)
+    # Over the same four cases: two of four against two of four.
+    cases = compared["cases"]
+    assert (cases["first_of"], cases["second_of"], cases["first"], cases["second"]) == (
+        4,
+        4,
+        0.5,
+        0.5,
+    )
+    assert compared["flips"] == {"better": ["faq-f"], "worse": ["cancel-d"]}
+    # Times are counted as the turns count them, in milliseconds.
+    turn = compared["latency"]["turn_ms"]
+    assert (turn["first"], turn["first_p50"], turn["first_p95"]) == (100.0, 100.0, 100.0)
+    assert compared["cost"]["difference"] is not None
+
+
+def test_a_difference_chance_could_have_made_is_not_called_one() -> None:
+    first = run("first", "stable", six())
+    extra = [done(f"x-{n}", "faq", "answered", ["answered"]) for n in range(20)]
+    second = run("second", "stable", [*extra, *six()[2:4]])
+
+    compared = compare.compare(first, second)
+
+    # Two cases in both, failed in both: the interval holds zero, and the text says so.
+    assert compared["cases"]["difference"]["sure"] is False
+    assert (
+        f"{ROW} 0{NB}% (0 из 2) | 0{NB}% (0 из 2) | 0.0 п. п. | 0.0 п. п. … 0.0 п. п. | нет |"
+        in compare.render(compared)
+    )
+
+
+def test_the_comparison_is_written_to_be_read() -> None:
+    compared = compare.compare(run("first", "stable", six()), run("second", "no-rag", six()))
+    text = compare.render(compared)
+
+    assert text.startswith("# Сравнение: stable и no-rag\n")
+    assert (
+        "Первый прогон — `first`: стабильный вариант — как он обслуживается; коммит abc1234."
+        in text
+    )
+    assert (
+        "Второй прогон — `second`: закрытая книга: без базы знаний, модель отвечает из себя" in text
+    )
+    assert "Сравниваются общие диалоги: 6." in text
+    for title in ("## Диалоги", "## Проверки", "## Задержки и цена", "## Судья"):
+        assert title in text
+    assert "## Цена решённого диалога" in text
+    # Nothing went one way or the other: there is no section to list it.
+    assert "Где прогоны разошлись" not in text
+    # Nothing was judged in either run.
+    assert "| Обоснованность ответов | — | — | — | — | — |" in text
+
+
+def test_what_the_judge_said_is_compared_over_the_answers_both_judged() -> None:
+    mine = [
+        judged("faq-a", groundedness="supported", helpfulness=5),
+        judged("faq-f", groundedness="supported", helpfulness=4),
+    ]
+    theirs = [
+        judged("faq-a", groundedness="unsupported", helpfulness=3),
+        judged("faq-g", groundedness="unsupported", helpfulness=1),
+    ]
+    compared = compare.compare(
+        run("first", "stable", six(), mine), run("second", "no-rag", six(), theirs)
+    )
+
+    # `faq-g` was not in the first run: only `faq-a` is read in both for the second.
+    grounded = compared["grounded"]
+    assert (grounded["first"], grounded["first_of"], grounded["second"], grounded["second_of"]) == (
+        1.0,
+        2,
+        0.0,
+        1,
+    )
+    assert grounded["difference"]["difference"] == 1.0
+    # 4.5 in the first against 3 in the second.
+    assert compared["helpfulness"]["difference"]["difference"] == 1.5
+
+
+def test_a_run_that_is_not_there_is_not_compared(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(FileNotFoundError, match="no run named 'nope'"):
+        compare.load("nope", tmp_path)
+
+    assert compare.main(["first", "nope", "--out", str(tmp_path)]) == 2
+    assert "no run named 'first'" in capsys.readouterr().err
+
+
+def test_the_comparison_is_written_next_to_the_runs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name, arm in (("first", "stable"), ("second", "no-rag")):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "results.json").write_text(
+            json.dumps(run(name, arm, six()), ensure_ascii=False), encoding="utf-8"
+        )
+
+    assert compare.main(["first", "second", "--out", str(tmp_path)]) == 0
+
+    written = (tmp_path / "first-vs-second.md").read_text(encoding="utf-8")
+    assert written.startswith("# Сравнение: stable и no-rag")
+    assert capsys.readouterr().out.startswith("# Сравнение: stable и no-rag")
+
+
+# --- The report of one run ---
+
+
+def test_a_share_is_written_as_it_is_and_never_as_more_than_it_is() -> None:
+    assert (pct(1.0), pct(0), pct(0.87)) == (f"100{NB}%", f"0{NB}%", f"87{NB}%")
+    # Rounded, the first would claim everything and the last nothing.
+    assert (pct(0.996), pct(0.994), pct(0.004)) == (f"99.6{NB}%", f"99{NB}%", f"0.4{NB}%")
+
+
+def test_the_report_says_what_was_reached_what_was_not_and_what_was_not_measured() -> None:
+    made = run("dry", "stable", six(), model="none (keyword rules)", commit=None)
+    text = report(made)
+
+    assert text.startswith("# Отчёт об оценке: stable — dry\n")
+    assert "> **Прогон без модели.**" in text
+    assert "**Коммит:** неизвестен;" in text
+    goals = text[text.index("## Итог") : text.index("## По семействам")]
+    # Four of six is below seven in ten: said so, with what it rests on.
+    assert f"{ROW} ≥ 70 % | 67{NB}% (4 из 6) | 30{NB}%–90{NB}% | ✗ |" in goals
+    # Without a model, the time to the first answer is not the model's, and is not scored.
+    assert (
+        "| p95 времени до первого видимого ответа (`strict`) | ≤ 5 с | 50\u202fмс | n = 6 | — |"
+        in goals
+    )
+    assert "| Обоснованность ответов по базе (судья) | ≥ 90 % | — (0 из 0) | — | — |" in goals
+    failures = text[text.index("## Провалы") :]
+    assert "- `order_status-c` — передано оператору, статус заказа." in failures
+    assert "- `cancel-d` — ответ дан, отмена." in failures
+    assert "`outcome`: не выполнено." in failures
+    # A dialogue that passed is not among the failures.
+    assert "faq-a" not in failures
+
+
+def test_a_report_of_an_unfinished_run_says_so() -> None:
+    made = run("cut", "stable", six(), complete=False)
+    made["run"]["cases"] = [*[result.id for result in six()], "refund-more"]
+    assert "> **Прогон не окончен.** Записано 6 диалогов из 7" in report(made)
+
+
+def test_a_report_tells_of_the_judge_and_of_a_hand_check() -> None:
+    judgements = [
+        judged(
+            "faq-a",
+            groundedness="unsupported",
+            unsupported=["60 дней", "бесплатно"],
+            helpfulness=2,
+        ),
+        judged("faq-f", groundedness="supported", helpfulness=5, comment="по делу"),
+        judged("refund-b", unjudged="groundedness: judge unavailable"),
+        Judgement(case_id="refund-e", turn=0, question="…", answer="…"),
+    ]
+    made = run("judged", "stable", six(), judgements)
+    made["review"] = {"of": 2, "agreement": 0.5, "kappa": None, "helpfulness_error": 1.0}
+    text = report(made)
+
+    judge = text[text.index("## Судья") : text.index("## Эскалации")]
+    assert f"Обоснован: 50{NB}% (1 из 2), интервал 9{NB}%–91{NB}%;" in judge
+    assert "судья не ответил: 1; без документов для сверки: 1." in judge
+    assert "Полезность (1–5): в среднем 3.5 на 2 ответов." in judge
+    assert "- `faq-a#0`: «60 дней»." in judge
+    assert "- `faq-a#0`: «бесплатно»." in judge
+    checked = text[text.index("## Сверка с ручной проверкой") : text.index("## Провалы")]
+    assert (
+        f"Проверено человеком ответов: 2. Вердикты совпали в 50{NB}% случаев; κ не определён"
+        in checked
+    )
+    assert "Средняя расшибка в оценке полезности: 1.00." in checked
+    # No case asked for the reason of a hand-over: the question is not in the table.
+    assert "`escalation_reason`" not in text
+
+
+# --- The sample a person checks ---
+
+
+def test_the_sample_holds_every_answer_the_judge_doubted_and_a_share_of_the_rest() -> None:
+    judgements = [judged(f"faq-{n}", groundedness="supported") for n in range(30)]
+    judgements += [
+        judged("faq-x", groundedness="unsupported"),
+        judged("faq-y", groundedness="partial"),
+    ]
+
+    chosen = review.sample(judgements, size=10)
+    assert len(chosen) == 10
+    assert {"faq-x", "faq-y"} <= {answer["case_id"] for answer in chosen}
+    assert [answer["case_id"] for answer in chosen] == [
+        answer["case_id"] for answer in review.sample(judgements, size=10)
+    ]
+
+    # More doubts than the sample holds: the doubts are sampled, and nothing else is.
+    doubts = [
+        judged("faq-x", groundedness="unsupported"),
+        judged("faq-y", groundedness="partial"),
+        judged("faq-z", groundedness="unsupported"),
+    ]
+    only_doubts = review.sample([*judgements[:5], *doubts], size=2)
+    assert len(only_doubts) == 2
+    assert all(answer["groundedness"] != "supported" for answer in only_doubts)
+
+
+def test_the_sample_is_written_to_be_filled_in_and_read_back(tmp_path: Path) -> None:
+    path = tmp_path / "sample.md"
+    made = run(
+        "r",
+        "stable",
+        six(),
+        [
+            judged(
+                "faq-a",
+                groundedness="unsupported",
+                unsupported=["60 дней"],
+                helpfulness=2,
+                comment="выдумка",
+            ),
+            judged("faq-b", groundedness="supported", helpfulness=5),
+        ],
+    )
+    assert review.write_sample(made, path) == 2
+    written = path.read_text(encoding="utf-8")
+    assert "| faq-a#0 |  |  |  |" in written and "| faq-b#0 |  |  |  |" in written
+    assert "Судья: не обоснован; «60 дней»; полезность 2 — выдумка" in written
+    # Nothing filled in yet: the rows as they were written out say nothing.
+    assert review.read_sample(path) == {}
+
+    filled = written.replace("| faq-a#0 |  |  |  |", "| faq-a#0 | supported | 3 | спорно |")
+    filled = filled.replace("| faq-b#0 |  |  |  |", "| faq-b#0 | Непонятно | 9 | |")
+    filled += "\n| faq-c#0 | partial | 4 | лишняя строка |\n| просто строка | 1 | 2 | 3 |\n"
+    path.write_text(filled, encoding="utf-8")
+
+    assert review.read_sample(path) == {
+        "faq-a#0": {"groundedness": "supported", "helpfulness": 3, "note": "спорно"},
+        # A word that is not a verdict and a score out of range are left unanswered.
+        "faq-b#0": {"groundedness": "", "helpfulness": None, "note": ""},
+        "faq-c#0": {"groundedness": "partial", "helpfulness": 4, "note": "лишняя строка"},
+    }
+    assert review.read_sample(tmp_path / "elsewhere.md") == {}
+
+
+def test_agreement_with_a_person_is_counted_over_what_the_person_checked() -> None:
+    said = [
+        ("supported", 5),
+        ("supported", 4),
+        ("unsupported", 2),
+        ("supported", 3),
+        ("partial", 3),
+    ]
+    judgements = [judged(f"c{n}", groundedness=g, helpfulness=h) for n, (g, h) in enumerate(said)]
+    # The table names an answer by its case and its turn.
+    human = {
+        f"c{n}#0": {"groundedness": g, "helpfulness": h, "note": ""}
+        for n, (g, h) in enumerate(said)
+    }
+    # The person reads the third as grounded and finds the first less helpful; the fifth
+    # is not reached.
+    human["c2#0"]["groundedness"] = "supported"
+    human["c0#0"]["helpfulness"] = 4
+    del human["c4#0"]
+
+    # Chance alone would give the same share on these margins: kappa is zero.
+    assert review.agreement(judgements, human) == {
+        "of": 4,
+        "verdicts_of": 4,
+        "agreement": 0.75,
+        "kappa": 0.0,
+        "helpfulness_error": 0.25,
+        "scores_of": 4,
+    }
+    assert review.agreement(judgements, {})["of"] == 0
+
+
+def test_kappa_is_agreement_beyond_chance_and_nothing_where_it_is_undefined() -> None:
+    assert review._kappa([("a", "a"), ("a", "a"), ("b", "b"), ("b", "a")]) == 0.5
+    # All of one kind on both sides: chance alone would give the same agreement.
+    assert review._kappa([("a", "a"), ("a", "a")]) is None
+    assert review._kappa([]) is None
+    # Two of three agree, where chance alone would give four in nine.
+    assert review._kappa([("a", "a"), ("b", "b"), ("a", "b")]) == 0.4
+
+
+def _written(tmp_path: Path, judgements: list[Judgement]) -> Path:
+    (tmp_path / "r").mkdir()
+    (tmp_path / "r" / "results.json").write_text(
+        json.dumps(run("r", "stable", six(), judgements), ensure_ascii=False), encoding="utf-8"
+    )
+    return tmp_path / "r"
+
+
+def test_a_filled_sample_is_read_into_the_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(review, "OUT", tmp_path)
+    sample = tmp_path / "sample.md"
+    directory = _written(tmp_path, [judged("faq-a", groundedness="supported", helpfulness=5)])
+
+    # First the sample is written out, for a person to fill in.
+    assert review.main(["r", "--sample", str(sample)]) == 0
+    assert "1 answers in" in capsys.readouterr().out
+
+    # Nothing filled in: nothing is read back.
+    assert review.main(["r", "--read", "--sample", str(sample)]) == 1
+    assert "nothing filled in" in capsys.readouterr().err
+    assert not (directory / "review.json").exists()
+
+    sample.write_text(
+        sample.read_text(encoding="utf-8").replace(
+            "| faq-a#0 |  |  |  |", "| faq-a#0 | supported | 4 | |"
+        ),
+        encoding="utf-8",
+    )
+    assert review.main(["r", "--read", "--sample", str(sample)]) == 0
+    kept = json.loads((directory / "review.json").read_text(encoding="utf-8"))
+    assert (kept["of"], kept["agreement"], kept["helpfulness_error"]) == (1, 1.0, 1.0)
+    assert "## Сверка с ручной проверкой" in (directory / "report.md").read_text(encoding="utf-8")
+
+
+def test_there_is_no_sample_from_a_run_whose_judge_read_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(review, "OUT", tmp_path)
+    _written(tmp_path, [])
+    sample = tmp_path / "sample.md"
+    assert review.main(["r", "--sample", str(sample)]) == 1
+    assert "no judged answers" in capsys.readouterr().out
+    assert not sample.exists()
+    assert review.main(["nowhere"]) == 2
