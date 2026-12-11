@@ -258,6 +258,17 @@ class Store:
             )
         return Decimal(str(total or 0))
 
+    async def last_outcomes(self, *, variant: str, since: datetime, limit: int) -> list[str]:
+        """The outcomes of the last turns a variant ran since a moment, newest first."""
+        async with self._db.session() as session:
+            rows = await session.scalars(
+                select(TurnStat.outcome)
+                .where(TurnStat.variant == variant, TurnStat.created_at >= since)
+                .order_by(TurnStat.created_at.desc(), TurnStat.id)
+                .limit(limit)
+            )
+            return [str(outcome) for outcome in rows.all()]
+
     # Tickets
 
     async def create_ticket(

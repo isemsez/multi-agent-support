@@ -5,6 +5,7 @@ Tests build one from fakes and hand it to `create_app`.
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -32,6 +33,7 @@ from app.orchestrator.runtime import Runtime
 from app.orchestrator.state import Release
 from app.prompts import PromptRegistry
 from app.rag.embeddings import Embedder, EmbeddingCache, OllamaEmbedder
+from app.rollout.canary import Canary
 from app.rollout.flags import ReleaseFlags
 from app.rollout.releases import Releases
 from app.rollout.shadow import ShadowQueue
@@ -108,6 +110,8 @@ class AppContext:
     variant_for: VariantFor = always_stable
     #: Variants, flags and rollbacks. Tests build a context without it.
     releases: Releases | None = None
+    #: Watches the traffic of the candidate while it serves. Tests look by hand instead.
+    canary: Canary | None = None
     closers: list[Closer] = field(default_factory=list)
     #: The time the service reads. Tests freeze it; production asks the clock.
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
@@ -172,6 +176,13 @@ async def open_context(settings: Settings) -> AsyncIterator[AppContext]:
         startup_notes(settings)
         # Every variant must be able to run a turn before the first dialogue gets one.
         releases = Releases(Variants.load(), flags, runtime)
+        canary: Canary | None = None
+        if settings.environment != "test":
+            canary = Canary(db, releases)
+            stop = asyncio.Event()
+            watching = asyncio.create_task(canary.watch(stop))
+            # Pushed last, closed first: it stops before anything it reads is taken apart.
+            stack.push_async_callback(_stop_watching, watching, stop)
         log.info(
             "app.started",
             environment=settings.environment,
@@ -194,5 +205,11 @@ async def open_context(settings: Settings) -> AsyncIterator[AppContext]:
             release_of=releases.of,
             variant_for=releases.for_new,
             releases=releases,
+            canary=canary,
             obs=obs,
         )
+
+
+async def _stop_watching(watching: asyncio.Task[None], stop: asyncio.Event) -> None:
+    stop.set()
+    await watching
