@@ -39,7 +39,8 @@ async def test_an_answer_is_written_from_the_chunks() -> None:
 
     assert text == "Вернуть товар можно в течение 14 дней [1]."
     request = fake.requests[0]
-    assert request.prompt_id == "knowledge.answer@1"
+    # Which prompt, not which version: the version is the variant's to choose.
+    assert request.prompt_id is not None and request.prompt_id.startswith("knowledge.answer@")
     assert "[1] Сроки возврата — refund_policy v2" in request.messages[0]["content"]
     assert "Деньги возвращаются на карту" in request.messages[0]["content"]
     assert request.messages[-1]["content"] == "Вопрос клиента: какой срок возврата"

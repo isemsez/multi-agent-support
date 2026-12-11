@@ -150,6 +150,7 @@ class Harness:
             return [
                 {
                     "turn": row.turn_no,
+                    "variant": row.variant,
                     "intent": row.intent,
                     "outcome": row.outcome,
                     "reason": row.escalation_reason,

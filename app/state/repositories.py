@@ -16,7 +16,16 @@ from sqlalchemy import func, select, update
 
 from app.orchestrator.state import HistoryMessage
 from app.state.db import Database
-from app.state.models import Approval, AuditLog, Conversation, Message, Ticket, TurnStat
+from app.state.models import (
+    Approval,
+    AuditLog,
+    Conversation,
+    Flag,
+    Message,
+    RolloutEvent,
+    Ticket,
+    TurnStat,
+)
 
 HISTORY_LIMIT = 20
 
@@ -101,6 +110,16 @@ class Store:
     async def conversation(self, conversation_id: uuid.UUID) -> Conversation | None:
         async with self._db.session() as session:
             return await session.get(Conversation, conversation_id)
+
+    async def set_variant(self, conversation_id: uuid.UUID, variant: str) -> None:
+        """Give a new dialogue its variant. A later turn takes the variant from the flags."""
+        async with self._db.session() as session:
+            await session.execute(
+                update(Conversation)
+                .where(Conversation.id == conversation_id)
+                .values(variant=variant)
+            )
+            await session.commit()
 
     async def history(
         self, conversation_id: uuid.UUID, *, limit: int = HISTORY_LIMIT
@@ -406,6 +425,49 @@ class Store:
                     .order_by(AuditLog.created_at)
                 )
             ).all()
+
+    # Release flags and their journal
+
+    async def flag(self, key: str) -> dict[str, Any] | None:
+        """The flag as it was set; `None` when nobody set it."""
+        async with self._db.session() as session:
+            row = await session.get(Flag, key)
+            return dict(row.value) if row is not None and row.value is not None else None
+
+    async def set_flag(
+        self, key: str, value: dict[str, Any], *, by: str, kind: str, event: dict[str, Any]
+    ) -> None:
+        """Change a flag and write its line in the journal, in one transaction."""
+        async with self._db.session() as session:
+            row = await session.get(Flag, key, with_for_update=True)
+            now = datetime.now(UTC)
+            if row is None:
+                session.add(Flag(key=key, value=dict(value), updated_at=now, updated_by=by))
+            else:
+                row.value = dict(value)
+                row.updated_at = now
+                row.updated_by = by
+            session.add(
+                RolloutEvent(kind=kind, detail={"key": key, "value": value, **event, "by": by})
+            )
+            await session.commit()
+
+    async def rollout_events(self, *, limit: int = 50) -> list[dict[str, Any]]:
+        """The journal of flags and rollbacks, newest first."""
+        async with self._db.session() as session:
+            rows = (
+                await session.scalars(
+                    select(RolloutEvent).order_by(RolloutEvent.created_at.desc()).limit(limit)
+                )
+            ).all()
+        return [
+            {
+                "kind": row.kind,
+                "detail": row.detail,
+                "at": row.created_at,
+            }
+            for row in rows
+        ]
 
 
 def transcript(messages: Sequence[HistoryMessage], *, limit: int = 12) -> str:

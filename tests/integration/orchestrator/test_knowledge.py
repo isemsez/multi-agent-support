@@ -56,8 +56,11 @@ async def test_a_question_is_answered_from_the_knowledge_base_with_a_source(
     assert [record.role for record in harness.llm.calls] == ["router", "answer", "groundedness"]
     assert steps_of(events)[-3:] == ["answer", "qa", "finish"]
     stats = await harness.stats()
-    assert stats[0]["prompts"] == {
-        "used": ["knowledge.answer@1", "knowledge.groundedness@1", "router.classify@1"]
+    # Which prompts ran; the versions are the variant's to choose.
+    assert {prompt.split("@")[0] for prompt in stats[0]["prompts"]["used"]} == {
+        "knowledge.answer",
+        "knowledge.groundedness",
+        "router.classify",
     }
 
 

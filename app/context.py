@@ -11,6 +11,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
+from uuid import UUID
 
 import structlog
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
@@ -31,22 +32,31 @@ from app.orchestrator.runtime import Runtime
 from app.orchestrator.state import Release
 from app.prompts import PromptRegistry
 from app.rag.embeddings import Embedder, EmbeddingCache, OllamaEmbedder
+from app.rollout.flags import ReleaseFlags
+from app.rollout.releases import Releases
+from app.rollout.variants import Variants
 from app.state.db import Database
 from app.state.models import Conversation
-from app.state.redis import ConversationLock, RateLimiter, create_redis
+from app.state.redis import ConversationLock, FlagCache, RateLimiter, create_redis
 from app.state.repositories import Store
 
 log = structlog.get_logger(__name__)
 
-#: The variant a conversation runs under. The rollout module replaces it.
-Assignment = Callable[[Conversation], Awaitable[Release]]
+#: The release a conversation's next turn runs on. The rollout module replaces it.
+ReleaseOf = Callable[[Conversation], Awaitable[Release]]
+#: The variant a new dialogue is given.
+VariantFor = Callable[[UUID], Awaitable[str]]
 
 Closer = Callable[[], Awaitable[None]]
 
 
 async def stable(conversation: Conversation) -> Release:
-    """No experiment: every conversation runs the stable variant it was created with."""
+    """No rollout: every conversation runs the stable variant it was created with."""
     return Release(variant=conversation.variant or "stable")
+
+
+async def always_stable(conversation_id: UUID) -> str:
+    return "stable"
 
 
 def startup_notes(settings: Settings) -> None:
@@ -74,7 +84,10 @@ class AppContext:
     embedder: Embedder
     prompts: PromptRegistry
     orchestrator: Orchestrator
-    assign: Assignment = stable
+    release_of: ReleaseOf = stable
+    variant_for: VariantFor = always_stable
+    #: Variants, flags and rollbacks. Tests build a context without it.
+    releases: Releases | None = None
     closers: list[Closer] = field(default_factory=list)
     #: The time the service reads. Tests freeze it; production asks the clock.
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
@@ -149,11 +162,18 @@ async def open_context(settings: Settings) -> AsyncIterator[AppContext]:
             )
         )
         startup_notes(settings)
+        # Every variant must be able to run a turn before the first dialogue gets one.
+        releases = Releases(
+            Variants.load(),
+            ReleaseFlags(db, FlagCache(redis) if redis is not None else None),
+            runtime,
+        )
         log.info(
             "app.started",
             environment=settings.environment,
             tracing=settings.tracing_enabled,
             model="configured" if settings.llm_api_key else "keywords only",
+            variants=releases.variants.names(),
         )
         yield AppContext(
             settings=settings,
@@ -167,5 +187,8 @@ async def open_context(settings: Settings) -> AsyncIterator[AppContext]:
             embedder=embedder,
             prompts=prompts,
             orchestrator=Orchestrator(runtime, checkpointer),
+            release_of=releases.of,
+            variant_for=releases.for_new,
+            releases=releases,
             obs=obs,
         )

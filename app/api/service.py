@@ -67,9 +67,17 @@ class ChatService:
         )
         # Without an account the dialogue belongs to a random name nobody else can guess.
         name = (user_id or f"anon-{uuid4().hex}")[:128]
-        return await self.context.store.create_conversation(
+        conversation = await self.context.store.create_conversation(
             user_id=name, locale=locale, client_ip=ip
         )
+        variant = await self.context.variant_for(conversation.id)
+        if variant != conversation.variant:
+            await self.context.store.set_variant(conversation.id, variant)
+            conversation.variant = variant
+        log.info(
+            "dialogue.created", conversation_id=str(conversation.id), variant=conversation.variant
+        )
+        return conversation
 
     async def start(self, conversation_id: UUID, text: str, *, ip: str | None) -> Turn:
         """Check the limits and the budget, take the conversation, and say how the turn runs."""
@@ -116,7 +124,7 @@ class ChatService:
                 await self.context.orchestrator.reset(conversation)
                 # The reset changed the conversation; the turn starts from what is stored now.
                 conversation = await self._conversation(conversation_id)
-            release = await self.context.assign(conversation)
+            release = await self.context.release_of(conversation)
             log.info(
                 "turn.started",
                 conversation_id=str(conversation_id),
@@ -204,7 +212,7 @@ class ChatService:
         await self._claim(key)
         try:
             await self.context.store.decide_approval(approval_id, decision, by=ADMIN, note=note)
-            release = await self.context.assign(conversation)
+            release = await self.context.release_of(conversation)
             events = [
                 event
                 async for event in self.context.orchestrator.decide(

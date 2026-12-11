@@ -24,7 +24,7 @@ async def with_operator(conversation: Conversation) -> Release:
 
 async def refund_awaiting_operator(api: Api) -> tuple[UUID, dict[str, Any]]:
     """A dialogue confirmed by the customer and now waiting for the operator."""
-    api.context.assign = with_operator
+    api.context.release_of = with_operator
     routes(api.harness.llm, "refund", "other")
     api.harness.llm.decides("slot", {"reason": "не подошёл размер"})
     conversation_id = await api.create()

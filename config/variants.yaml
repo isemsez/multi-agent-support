@@ -1,0 +1,40 @@
+# Release variants: what a conversation is given for the whole dialogue.
+#
+# A variant is chosen for a conversation when it is created, by its share of the traffic (the
+# flag `candidate`, see GET /admin/flags), and it is never edited in place: a change is a new
+# variant, so there is always something to roll back to. `stable` must be there: it is where a
+# dialogue of a rolled-back variant goes from its next turn.
+#
+#   prompts                   prompt id and the version it runs at; a prompt not named runs at
+#                             its latest version. `stable` names them all, and the flag `prompts`
+#                             may move them: that is the rollback of a prompt.
+#   models                    role and the model behind it, by a name of the settings:
+#                             small (MODEL_SMALL), large (MODEL_LARGE), local (LOCAL_SMALL_MODEL)
+#   rag_mode                  hybrid: vector and full text; vector: vectors only
+#   min_relevance             below this the knowledge base counts as having nothing
+#   qa_mode                   strict: the answer is checked before the customer sees it;
+#                             stream: it is typed out at once and stopped if the check fails
+#   human_approval_required   an irreversible action waits for an operator's decision
+variants:
+  stable:
+    # The versions are pinned on purpose: a new version of a prompt goes live only when it is
+    # named here, or pinned by the flag `prompts`, never by being added to the repository.
+    prompts:
+      action.extract_slots: 1
+      action.read_confirmation: 1
+      knowledge.answer: 1
+      knowledge.groundedness: 1
+      router.classify: 1
+    rag_mode: hybrid
+    min_relevance: 0.55
+    qa_mode: strict
+    human_approval_required: false
+
+  candidate:
+    # A new release acts stricter than the one it would replace: nothing irreversible without
+    # an operator, and a higher bar for what counts as a relevant document. The answer is
+    # asked to lead with the point itself.
+    human_approval_required: true
+    min_relevance: 0.6
+    prompts:
+      knowledge.answer: 2
