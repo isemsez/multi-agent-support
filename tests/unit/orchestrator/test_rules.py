@@ -204,6 +204,8 @@ def test_an_amount_needs_a_currency(text: str, amount: float | None) -> None:
     [
         ("Хочу вернуть товар", "refund"),
         ("Верните деньги за кроссовки", "refund"),
+        # A sum instead of the thing: still the request to give the money back.
+        ("Верните 20 000 ₽ за заказ ORD-1001", "refund"),
         ("Отменить и вернуть деньги", "refund"),
         ("Отменить заказ", "cancel"),
         ("Где мой заказ?", "order_status"),

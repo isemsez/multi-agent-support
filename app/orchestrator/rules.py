@@ -55,7 +55,9 @@ ORDER_STATE = (
     r"|не приш|не прие|не высыла|не отправ|мои заказы"
 )
 KEYWORDS: tuple[tuple[Intent, str], ...] = (
-    ("refund", r"возврат|вернут|возвращ|деньги|денег|средств|refund"),
+    # `верни` is the request itself — "верните", "верни" — where `вернут` only asks whether
+    # they will.
+    ("refund", r"возврат|верни|вернут|возвращ|деньги|денег|средств|refund"),
     ("cancel", r"отмен|передумал (покупать|заказывать)|не хочу (этот |этот заказ)|cancel"),
     ("order_status", rf"{ORDER_STATE}|доставк|отследить|трек"),
     (
