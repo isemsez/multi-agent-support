@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import copy
 import json
 from collections import deque
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Self, TypeVar
 
@@ -78,6 +79,7 @@ class FakeLlm(LlmClient):
         self._rules: dict[str, list[_Rule]] = {}
         self._failures: dict[str, deque[Exception]] = {}
         self._stream_breaks: dict[str, deque[int]] = {}
+        self._models: dict[ModelRole, ModelSpec] = {}
 
     def on(
         self,
@@ -112,7 +114,14 @@ class FakeLlm(LlmClient):
         return sum(record.role == role for record in self.calls)
 
     def model_for(self, role: ModelRole) -> ModelSpec:
-        return ModelSpec(self.provider, f"{self.provider}-{role}")
+        return self._models.get(role) or ModelSpec(self.provider, f"{self.provider}-{role}")
+
+    def bound(self, models: Mapping[ModelRole, ModelSpec]) -> Self:
+        """A copy with other models behind the given roles. It answers from the same scripts
+        and records into the same lists, so a test keeps reading one fake."""
+        clone = copy.copy(self)
+        clone._models = {**self._models, **models}
+        return clone
 
     async def complete(
         self,

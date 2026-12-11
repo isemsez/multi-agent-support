@@ -332,7 +332,9 @@ class Nodes:
     @step("router")
     async def classify(self, state: State) -> Any:
         started = perf_counter()
-        result = await self.rt.router.classify(state["turn"].text, state["messages"])
+        result = await self.rt.agents(state["release"]).router.classify(
+            state["turn"].text, state["messages"]
+        )
         return {"router": result.model_copy(update={"latency_ms": _ms(started)})}
 
     @step("retrieval")
@@ -393,7 +395,7 @@ class Nodes:
     @step("slots")
     async def fill_slots(self, state: State) -> Any:
         scenario, slots, turn = state["scenario"], state["slots"], state["turn"]
-        filled = await self.rt.action.fill_slots(
+        filled = await self.rt.agents(state["release"]).action.fill_slots(
             turn.text,
             scenario.intent or "other",
             slots,
@@ -565,7 +567,9 @@ class Nodes:
         scenario = state["scenario"]
         decision, source = confirmation.decision, confirmation.source
         if decision is None:
-            reading = await self.rt.action.read_confirmation(turn.text, pending)
+            reading = await self.rt.agents(state["release"]).action.read_confirmation(
+                turn.text, pending
+            )
             decision, source = reading.decision, reading.source
         if decision == "confirm":
             return {
@@ -877,7 +881,9 @@ class Nodes:
             }
         emit = self._delta_writer() if state["release"].qa_mode == "stream" else None
         try:
-            text = await self.rt.knowledge.compose(retrieval.query, retrieval.chunks, emit=emit)
+            text = await self.rt.agents(state["release"]).knowledge.compose(
+                retrieval.query, retrieval.chunks, emit=emit
+            )
         except LlmError:
             # The model is away: nothing can be written from the knowledge base. A person takes it.
             return {"escalation": Escalation(reason="TOOL_FAILURE")}
@@ -897,13 +903,17 @@ class Nodes:
             }
         report = _check_knowledge(draft.text, retrieval.query, retrieval.chunks)
         if report.passed:
-            verdict = await self.rt.knowledge.judge(retrieval.query, draft.text, retrieval.chunks)
+            verdict = await self.rt.agents(state["release"]).knowledge.judge(
+                retrieval.query, draft.text, retrieval.chunks
+            )
             report.groundedness = verdict.verdict
             report.passed = verdict.verdict != "unsupported"
         if not report.passed and draft.attempt == 1:
             # One regeneration, never streamed: a flawed text must not be shown twice.
             try:
-                text = await self.rt.knowledge.compose(retrieval.query, retrieval.chunks)
+                text = await self.rt.agents(state["release"]).knowledge.compose(
+                    retrieval.query, retrieval.chunks
+                )
             except LlmError:
                 return {"qa": report, "escalation": Escalation(reason="TOOL_FAILURE")}
             return {

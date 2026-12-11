@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import re
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal, Protocol, TypedDict, TypeVar
+from typing import Literal, Protocol, Self, TypedDict, TypeVar
 
 from pydantic import BaseModel
 
@@ -117,6 +117,13 @@ T = TypeVar("T", bound=BaseModel)
 class LlmClient(Protocol):
     def model_for(self, role: ModelRole) -> ModelSpec: ...
 
+    def bound(self, models: Mapping[ModelRole, ModelSpec]) -> Self:
+        """The same client with other models behind these roles; the rest stays as it is.
+
+        A variant names models per role. What is bound owns nothing that has to be closed.
+        """
+        ...
+
     async def complete(
         self,
         messages: Sequence[ChatMessage],
@@ -178,6 +185,20 @@ def transcript(messages: Sequence[ChatMessage]) -> str:
 def user_text(messages: Sequence[ChatMessage]) -> str:
     """Everything the customer said, joined: the text keyword rules and logs match against."""
     return "\n".join(message["content"] for message in messages if message["role"] == "user")
+
+
+#: What a variant may call a model by. A name points at the settings, so an id is written once.
+ModelAlias = Literal["small", "large", "local"]
+
+
+def model_aliases(settings: Settings) -> dict[str, ModelSpec]:
+    small = ModelSpec("deepseek", settings.model_small)
+    large = ModelSpec("deepseek", settings.model_large)
+    aliases: dict[str, ModelSpec] = {"small": small, "large": large}
+    # Without a local model there is no such name to call a model by.
+    if settings.local_small_model:
+        aliases["local"] = ModelSpec("ollama", settings.local_small_model)
+    return aliases
 
 
 def default_models(

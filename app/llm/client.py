@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import random
 import time
 from collections.abc import (
@@ -14,7 +15,7 @@ from collections.abc import (
     Sequence,
 )
 from dataclasses import dataclass, replace
-from typing import Any, TypeVar, cast
+from typing import Any, Self, TypeVar, cast
 
 import httpx2
 import openai
@@ -110,6 +111,13 @@ class OpenAiCompatibleLlm(LlmClient):
         if spec is None:
             raise LlmRejectedError(f"no model is configured for role {role!r}")
         return spec
+
+    def bound(self, models: Mapping[ModelRole, ModelSpec]) -> Self:
+        """A shallow copy with other models behind the given roles. It shares the connections
+        and the parameters the models rejected, and owns nothing that has to be closed."""
+        clone = copy.copy(self)
+        clone._models = {**self._models, **models}
+        return clone
 
     async def complete(
         self,

@@ -79,6 +79,25 @@ class PromptRegistry:
     def versions(self, prompt_id: str) -> list[int]:
         return sorted(version for name, version in self._templates if name == prompt_id)
 
+    def ids(self) -> list[str]:
+        """Every prompt the registry holds, by id."""
+        return sorted({name for name, _ in self._templates})
+
+    def with_versions(self, versions: Mapping[str, int]) -> PromptRegistry:
+        """The same prompts with other versions active, as a variant fixes them. A prompt not
+        named keeps the version it had: the one set before, or the latest."""
+        clone = object.__new__(PromptRegistry)
+        clone._overrides = {**self._overrides, **versions}
+        clone._templates = self._templates  # read-only, and loading is the expensive part
+        return clone
+
+    def active_versions(self) -> dict[str, int]:
+        """The version each prompt renders at, as things stand: the one set, or the latest."""
+        return {
+            prompt_id: self._overrides.get(prompt_id, self.versions(prompt_id)[-1])
+            for prompt_id in self.ids()
+        }
+
 
 def _parse(path: Path) -> tuple[str, int, list[str]]:
     match = FRONT_MATTER.match(path.read_text(encoding="utf-8"))

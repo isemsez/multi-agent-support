@@ -65,6 +65,22 @@ def test_a_variant_override_beats_the_latest_version(tmp_path: Path) -> None:
     assert registry.render("p", version=2).messages[0]["content"] == "новая"
 
 
+def test_the_versions_of_a_variant_are_a_view_of_the_same_prompts(tmp_path: Path) -> None:
+    write(tmp_path, "p.v2.md", "---\nid: p\nversion: 2\n---\nновая\n")
+    write(tmp_path, "p.v1.md", "---\nid: p\nversion: 1\n---\nстарая\n")
+    write(tmp_path, "q.v1.md", "---\nid: q\nversion: 1\n---\nвопрос\n")
+    registry = PromptRegistry(tmp_path)
+
+    candidate = registry.with_versions({"p": 1})
+
+    assert candidate.render("p").version == 1  # the version the variant names
+    assert candidate.render("q").version == 1  # a prompt it does not name keeps the latest
+    assert registry.render("p").version == 2  # the registry itself is as it was
+    assert registry.ids() == ["p", "q"]
+    assert registry.active_versions() == {"p": 2, "q": 1}
+    assert candidate.active_versions() == {"p": 1, "q": 1}
+
+
 def test_a_missing_variable_is_an_error(tmp_path: Path) -> None:
     write(tmp_path, "p.md", SAMPLE)
 
