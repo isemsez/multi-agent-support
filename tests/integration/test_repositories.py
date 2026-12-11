@@ -11,7 +11,16 @@ from sqlalchemy import select
 
 from app.orchestrator.state import HistoryMessage
 from app.state.db import Database
-from app.state.models import Approval, Conversation, Message, Ticket, TurnStat
+from app.state.models import (
+    Approval,
+    AuditLog,
+    Conversation,
+    Message,
+    RolloutEvent,
+    ShadowQueueItem,
+    Ticket,
+    TurnStat,
+)
 from app.state.repositories import (
     NewMessage,
     NotFound,
@@ -226,6 +235,47 @@ async def test_the_audit_trail_is_ordered_and_survives_the_scenario(store, conve
 
     assert [entry.event_type for entry in trail] == ["approval_requested", "action_executed"]
     assert trail[0].scenario_id == "sc-1"
+
+
+async def test_what_is_appended_keeps_its_order_whatever_the_clock_says(
+    db: Database, store, conversation
+) -> None:
+    """`created_at` is a clock's reading, and a clock can be stepped back — by seconds, in a
+    virtual machine. The order of arrival is kept by a number that only grows."""
+    async with db.session() as session:
+        # Three turns come in line, and are written to the audit trail and the journal. The
+        # clock says the first was the last to come.
+        readings = (HOUR_AGO, HOUR_AGO - timedelta(minutes=1), HOUR_AGO - timedelta(minutes=2))
+        for turn_no, said_the_clock in enumerate(readings, start=1):
+            session.add(
+                ShadowQueueItem(
+                    conversation_id=conversation.id,
+                    scenario_id="sc-1",
+                    turn_no=turn_no,
+                    input={},
+                    created_at=said_the_clock,
+                )
+            )
+            session.add(
+                AuditLog(
+                    conversation_id=conversation.id,
+                    event_type=f"event_{turn_no}",
+                    created_at=said_the_clock,
+                )
+            )
+            session.add(RolloutEvent(kind=f"journal_{turn_no}", created_at=said_the_clock))
+        await session.commit()
+
+    taken = [await store.claim_shadow() for _ in range(3)]
+
+    assert [item.turn_no for item in taken] == [1, 2, 3]
+    for item in taken:
+        await store.finish_shadow(item, status="done", candidate={}, diff={})
+    assert [run["turn_no"] for run in await store.shadow_runs()] == [3, 2, 1]
+    trail = await store.audit_trail(conversation.id)
+    assert [entry.event_type for entry in trail] == ["event_1", "event_2", "event_3"]
+    journal = await store.rollout_events()
+    assert [event["kind"] for event in journal] == ["journal_3", "journal_2", "journal_1"]
 
 
 async def test_set_scenario(db: Database, store, conversation) -> None:

@@ -9,11 +9,13 @@ from uuid import UUID
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Computed,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Identity,
     Index,
     Integer,
     String,
@@ -155,9 +157,15 @@ class ShadowQueueItem(Base):
     input: Mapped[dict[str, Any]] = mapped_column()
     # queued | running | done | failed
     status: Mapped[str] = mapped_column(String(16), default="queued", index=True)
+    #: The order of arrival: a number that only grows. `created_at` is what a clock said, and a
+    #: clock can be stepped back — by seconds at a time, in a virtual machine — which would make
+    #: a later turn read as an earlier one, and be replayed first.
+    position: Mapped[int] = mapped_column(BigInteger, Identity(), nullable=False)
     created_at: Mapped[datetime] = _created()
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (Index("ix_shadow_queue_position", "position"),)
 
 
 class ShadowRun(Base):
@@ -194,7 +202,12 @@ class RolloutEvent(Base):
     # flag_set | rollback | assignment
     kind: Mapped[str] = mapped_column(String(32))
     detail: Mapped[dict[str, Any] | None] = mapped_column(default=None)
+    #: The order of arrival: a number that only grows, where a clock reading cannot be trusted
+    #: to keep one (`ShadowQueueItem.position`).
+    position: Mapped[int] = mapped_column(BigInteger, Identity(), nullable=False)
     created_at: Mapped[datetime] = _created()
+
+    __table_args__ = (Index("ix_rollout_events_position", "position"),)
 
 
 class AuditLog(Base):
@@ -208,6 +221,8 @@ class AuditLog(Base):
     scenario_id: Mapped[str | None] = mapped_column(String(64))
     event_type: Mapped[str] = mapped_column(String(64))
     payload: Mapped[dict[str, Any] | None] = mapped_column(default=None)
+    #: The order in which it happened: a number that only grows (`ShadowQueueItem.position`).
+    position: Mapped[int] = mapped_column(BigInteger, Identity(), nullable=False)
     created_at: Mapped[datetime] = _created()
 
 

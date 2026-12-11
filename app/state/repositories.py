@@ -449,12 +449,14 @@ class Store:
             await session.commit()
 
     async def audit_trail(self, conversation_id: uuid.UUID) -> Sequence[AuditLog]:
+        """What happened to a dialogue, in the order it happened in — by the number of arrival,
+        for the clock cannot be trusted to keep one."""
         async with self._db.session() as session:
             return (
                 await session.scalars(
                     select(AuditLog)
                     .where(AuditLog.conversation_id == conversation_id)
-                    .order_by(AuditLog.created_at)
+                    .order_by(AuditLog.position)
                 )
             ).all()
 
@@ -485,11 +487,11 @@ class Store:
             await session.commit()
 
     async def rollout_events(self, *, limit: int = 50) -> list[dict[str, Any]]:
-        """The journal of flags and rollbacks, newest first."""
+        """The journal of flags and rollbacks, the last first, in the order they were written."""
         async with self._db.session() as session:
             rows = (
                 await session.scalars(
-                    select(RolloutEvent).order_by(RolloutEvent.created_at.desc()).limit(limit)
+                    select(RolloutEvent).order_by(RolloutEvent.position.desc()).limit(limit)
                 )
             ).all()
         return [
@@ -524,12 +526,16 @@ class Store:
             await session.commit()
 
     async def claim_shadow(self) -> QueuedTurn | None:
-        """Take the first turn in line and mark it running. Two takers never get the same one."""
+        """Take the first turn in line and mark it running. Two takers never get the same one.
+
+        First in line is the lowest number of arrival, not the earliest clock reading: the turns
+        of a dialogue come in the order they were made, whatever the clock did in between.
+        """
         async with self._db.session() as session:
             first = (
                 select(ShadowQueueItem.id)
                 .where(ShadowQueueItem.status == "queued")
-                .order_by(ShadowQueueItem.created_at, ShadowQueueItem.id)
+                .order_by(ShadowQueueItem.position)
                 .limit(1)
                 .with_for_update(skip_locked=True)
                 .scalar_subquery()
@@ -576,12 +582,17 @@ class Store:
             await session.commit()
 
     async def shadow_runs(self, *, limit: int = 50) -> list[dict[str, Any]]:
-        """The replays that were run, newest first: the live turn and what the replay did."""
+        """The replays that were run, the last first: the live turn and what the replay did.
+
+        In the order the turns came in line, which is the order they were replayed in — and not
+        by the clock, which can put a run made later before one made earlier.
+        """
         async with self._db.session() as session:
             rows = (
                 await session.scalars(
                     select(ShadowRun)
-                    .order_by(ShadowRun.created_at.desc(), ShadowRun.turn_no.desc())
+                    .join(ShadowQueueItem, ShadowRun.queue_id == ShadowQueueItem.id)
+                    .order_by(ShadowQueueItem.position.desc())
                     .limit(limit)
                 )
             ).all()
