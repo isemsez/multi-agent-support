@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from app.llm.cache import CachedLlm
 from app.llm.fake import FakeLlm, FakeRequest
 from app.llm.ledger import call_budget
-from app.llm.types import ChatMessage, LlmResult, LlmUnavailableError, StreamChunk
+from app.llm.types import ChatMessage, LlmResult, LlmUnavailableError, ModelSpec, StreamChunk
 
 MESSAGES: list[ChatMessage] = [{"role": "user", "content": "Где мой заказ?"}]
 
@@ -41,6 +41,21 @@ async def test_the_second_identical_call_is_replayed_from_disk(tmp_path: Path) -
     assert (first.from_cache, second.from_cache) == (False, True)
     assert inner.count("router") == 1
     assert len(list((tmp_path / "cache").rglob("*.json"))) == 1
+
+
+async def test_a_bound_client_keeps_the_cache_in_front(tmp_path: Path) -> None:
+    """An arm moves a model behind a role. Its answers are still recorded — and kept apart."""
+    directory = tmp_path / "cache"
+    inner = FakeLlm().says("router", "одинаковый текст")
+    large = CachedLlm(inner, directory).bound({"router": ModelSpec("fake", "large")})
+
+    first = await large.complete(MESSAGES, role="router")
+    second = await large.complete(MESSAGES, role="router")
+
+    assert (first.model, second.from_cache, inner.count("router")) == ("large", True, 1)
+    # The same question, with the small model behind the same role, is another request.
+    small = await CachedLlm(inner, directory).complete(MESSAGES, role="router")
+    assert (small.model, small.from_cache, inner.count("router")) == ("fake-router", False, 2)
 
 
 async def test_another_run_reads_what_the_previous_one_wrote(tmp_path: Path) -> None:

@@ -6,7 +6,7 @@ import asyncio
 import hashlib
 import json
 import os
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -38,6 +38,11 @@ class CachedLlm(LlmClient):
 
     def model_for(self, role: ModelRole) -> ModelSpec:
         return self._inner.model_for(role)
+
+    def bound(self, models: Mapping[ModelRole, ModelSpec]) -> CachedLlm:
+        """The cache stays in front whichever models sit behind the roles. The key of a request
+        holds its model, so an arm is replayed only what that same arm was answered."""
+        return CachedLlm(self._inner.bound(models), self._directory)
 
     async def complete(
         self,
