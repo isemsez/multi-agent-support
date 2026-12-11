@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 .PHONY: help install infra infra-down infra-reset obs obs-down migrate ingest pricing clients mocks app shadow dev \
-        test test-all lint format check eval replay clean
+        test test-all lint format check eval replay rollback clean
 
 # The three services of the observability overlay, and the whole project: base file and overlay.
 OBS := phoenix prometheus grafana
@@ -24,6 +24,7 @@ help:
 	@echo "lint        ruff check and format check; check adds mypy"
 	@echo "eval        run the golden set on real models"
 	@echo "replay      replay traffic through shadow and canary"
+	@echo "rollback    take a release back: rollback target=prompts|index|variant to=<value>"
 
 install:
 	uv sync --frozen
@@ -90,6 +91,11 @@ eval:
 
 replay:
 	uv run python scripts/replay.py
+
+# Works whether the application runs or not. by=<name> and reason=<text> go into the journal.
+rollback:
+	@test -n "$(target)" -a -n "$(to)" || { echo "usage: make rollback target=prompts|index|variant to=<value>"; exit 2; }
+	uv run python scripts/rollback.py --target "$(target)" --to "$(to)" $(if $(by),--by "$(by)") $(if $(reason),--reason "$(reason)")
 
 clean:
 	uv run python scripts/clean_cache.py

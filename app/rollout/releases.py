@@ -57,13 +57,24 @@ class Releases:
         """The release of a variant as the flags have it now. The shadow runs the one it names."""
         return self._release(name, await self.flags.all())
 
-    async def set_flag(self, key: str, value: Mapping[str, Any], *, by: str) -> dict[str, Any]:
-        """Change a flag. Refused when the flags as they would be could not run a turn."""
+    async def set_flag(
+        self,
+        key: str,
+        value: Mapping[str, Any],
+        *,
+        by: str,
+        kind: str = "flag_set",
+        event: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Change a flag. Refused when the flags as they would be could not run a turn.
+
+        `kind` and `event` go into the journal as given: a rollback says so there.
+        """
         current = await self.flags.all()
         clean = self.flags.clean(key, value, current=current)
         self.check(current.changed(key, clean))
-        await self.flags.set(key, clean, by=by)
-        log.info("flag.set", flag=key, value=clean, by=by)
+        await self.flags.set(key, clean, by=by, kind=kind, event=event)
+        log.info("flag.set", flag=key, value=clean, by=by, kind=kind)
         return clean
 
     async def stop_candidate(

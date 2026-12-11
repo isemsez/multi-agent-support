@@ -501,6 +501,12 @@ class Store:
             for row in rows
         ]
 
+    async def journal(self, kind: str, detail: dict[str, Any], *, by: str) -> None:
+        """Write a line in the journal of what is not a flag, the index of the knowledge base."""
+        async with self._db.session() as session:
+            session.add(RolloutEvent(kind=kind, detail={**detail, "by": by}))
+            await session.commit()
+
     # The shadow queue
 
     async def enqueue_shadow(self, done: TurnDone) -> None:
