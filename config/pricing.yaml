@@ -1,16 +1,26 @@
-# USD per million tokens. Public API prices of the peak hours: the conservative choice for budgets.
-# Checked against the DeepSeek pricing page in December 2026; update them when the price list changes.
-# A model missing from this list is priced as `default`.
+# USD per million tokens: the conservative choice for budgets.
+#
+# The models in use come through the router, which bills in roubles and lists its prices per
+# token. Below they are at the rate of the Central Bank of the day of reading, which `source`
+# names. Read them again when the price list or the rate moves:
+#
+#     uv run python scripts/sync_pricing.py
+#
+# A model missing from `models` is priced as `default`: never cheaper than any of them.
+source:
+  router: "https://routerai.ru/api/v1"
+  read_on: "2026-12-11 14:50 UTC"
+  rub_per_usd: 82.7717
 models:
-  deepseek-flash:
-    input_cache_hit: 0.006
-    input_cache_miss: 0.3
-    output: 1.2
-  deepseek-v4-pro:
-    input_cache_hit: 0.044
-    input_cache_miss: 1.32
-    output: 3.96
+  "~deepseek/deepseek-v4-flash-latest":
+    input_cache_hit: 0.002366
+    input_cache_miss: 0.04732
+    output: 0.4732
+  "~deepseek/deepseek-v4-pro-latest":
+    input_cache_hit: 0.031799
+    input_cache_miss: 0.999398
+    output: 2.998195
 default:
-  input_cache_hit: 0.044
-  input_cache_miss: 1.32
-  output: 3.96
+  input_cache_hit: 0.031799
+  input_cache_miss: 0.999398
+  output: 2.998195

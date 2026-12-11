@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install infra infra-down infra-reset obs obs-down migrate ingest clients mocks app dev \
+.PHONY: help install infra infra-down infra-reset obs obs-down migrate ingest pricing clients mocks app dev \
         test test-all lint format check eval replay clean
 
 # The three services of the observability overlay, and the whole project: base file and overlay.
@@ -15,6 +15,7 @@ help:
 	@echo "obs-down    stop those three, keeping what they stored"
 	@echo "migrate     create the database schema"
 	@echo "ingest      build the RAG index from data/knowledge"
+	@echo "pricing     read the router's prices into config/pricing.yaml"
 	@echo "mocks       start the two mock services"
 	@echo "app         start the app on http://127.0.0.1:8000"
 	@echo "dev         infra check, mocks and app in one command"
@@ -48,6 +49,9 @@ migrate:
 
 ingest:
 	uv run python -m app.rag.ingest
+
+pricing:
+	uv run python scripts/sync_pricing.py
 
 clients:
 	uv run python scripts/generate_clients.py

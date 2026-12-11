@@ -35,6 +35,10 @@ class Pricing:
         models = {name: ModelPrice(**price) for name, price in raw["models"].items()}
         return cls(models, ModelPrice(**raw["default"]))
 
+    def knows(self, model: str) -> bool:
+        """Whether the catalog names the model; what it does not name is priced as the default."""
+        return model in self._models
+
     def cost(self, model: str, usage: Usage, *, provider: str = "deepseek") -> float:
         if provider in FREE_PROVIDERS:
             return 0.0

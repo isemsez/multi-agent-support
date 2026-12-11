@@ -57,13 +57,14 @@ class Settings(BaseSettings):
     db_pool_size: int = 5
     redis_url: str = "redis://localhost:6379/0"
 
-    # LLM providers, all OpenAI-compatible
-    llm_base_url: str = "https://api.deepseek.com"
+    # LLM providers, all OpenAI-compatible. DeepSeek comes through the router routerai.ru: the
+    # key is the router's, and the tilde is part of the id it lists the models under.
+    llm_base_url: str = "https://routerai.ru/api/v1"
     llm_api_key: SecretStr | None = Field(
         default=None, validation_alias=AliasChoices("DEEPSEEK_API_KEY", "LLM_API_KEY")
     )
-    model_small: str = "deepseek-flash"
-    model_large: str = "deepseek-v4-pro"
+    model_small: str = "~deepseek/deepseek-v4-flash-latest"
+    model_large: str = "~deepseek/deepseek-v4-pro-latest"
     # Ollama model for hypothesis H2. Unset means the local router variant is disabled.
     local_small_model: str | None = None
     ollama_base_url: str = "http://localhost:11434"
