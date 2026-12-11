@@ -10,7 +10,7 @@
   <header class="topbar">
     <div class="brand">
       <strong>Пульт оператора</strong>
-      <span class="muted">одобрения, обращения, состояние релиза</span>
+      <span class="muted">одобрения, обращения, релиз, сбои в сервисах</span>
     </div>
     <form id="sign-in" class="controls">
       <input id="token" type="password" placeholder="Токен администратора" aria-label="Токен" size="28" autocomplete="off">
@@ -22,6 +22,50 @@
   <main class="console">
     <p id="flash" class="flash"></p>
 
+    <section id="release-section">
+      <h2>Релиз</h2>
+      <p class="muted">Какой вариант служит и какая доля новых диалогов достаётся кандидату. Канарейка смотрит на ходы кандидата, пока он служит, и откатывает его, если он делает хуже стабильного.</p>
+      <div id="release-figures" class="figures"></div>
+      <div id="release-split" class="split"></div>
+      <p id="canary" class="canary"></p>
+      <div class="fields">
+        <label for="candidate-share">Доля кандидата, %</label>
+        <input id="candidate-share" type="number" min="0" max="100" size="4">
+        <button id="raise-candidate" type="button" class="small">Применить</button>
+      </div>
+      <h3>Откат одной командой</h3>
+      <div class="fields">
+        <label for="rollback-reason">Причина</label>
+        <input id="rollback-reason" placeholder="Пойдёт в журнал" maxlength="500" size="30">
+        <button type="button" class="small" data-rollback="variant">Откатить вариант</button>
+        <select id="prompts-version" aria-label="Версия промптов"></select>
+        <button type="button" class="small" data-rollback="prompts">Промпты — на версию</button>
+        <select id="index-version" aria-label="Версия базы знаний"></select>
+        <button type="button" class="small" data-rollback="index">База знаний — на версию</button>
+      </div>
+      <h3>Журнал изменений</h3>
+      <div id="journal"></div>
+    </section>
+
+    <section id="versions-section">
+      <h2>Версии</h2>
+      <p class="muted">Какая версия каждого промпта служит и что её закрепило: вариант или флаг. В строке промпта его можно закрепить на другой версии или отдать варианту. База знаний — по документам.</p>
+      <div id="prompt-versions"></div>
+      <h3>База знаний</h3>
+      <div id="index-versions"></div>
+      <button id="reindex" type="button" class="small">Перечитать из репозитория</button>
+      <h3>Варианты</h3>
+      <div id="variants"></div>
+    </section>
+
+    <section id="shadow-section">
+      <h2>Тень</h2>
+      <p class="muted">Завершённый ход повторно прогоняется на кандидате — отдельным воркером, без записей и без новых обращений к сервисам. Ходы сравниваются по намерению, результату, стоимости и задержке; после первого расхождения сценарий дальше не сравнивается.</p>
+      <label class="switch"><input id="shadow-enabled" type="checkbox"> Прогонять ходы на варианте <span id="shadow-variant">candidate</span></label>
+      <div id="shadow-figures" class="figures"></div>
+      <div id="shadow-runs"></div>
+    </section>
+
     <section id="approvals-section">
       <h2>Заявки на одобрение</h2>
       <p class="muted">Действие с необратимым эффектом ждёт решения. Срок заявки — 24 часа.</p>
@@ -32,6 +76,21 @@
       <h2>Обращения</h2>
       <p class="muted">Диалоги, переданные оператору. «Вернуть боту» снимает передачу: следующее сообщение клиента снова ведёт бот.</p>
       <div id="tickets"></div>
+    </section>
+
+    <section id="chaos-section">
+      <h2>Сбои в сервисах</h2>
+      <p class="muted">Подставные сервисы заказов и возвратов отказывают по правилу: ошибка, таймаут или задержка. Правило можно ограничить одним заказом и числом срабатываний; сработав положенное число раз, оно снимается само.</p>
+      <form id="chaos-form" class="fields">
+        <select id="chaos-service" aria-label="Сервис"></select>
+        <select id="chaos-target" aria-label="Операция"></select>
+        <select id="chaos-mode" aria-label="Режим"></select>
+        <input id="chaos-scope" placeholder="Заказ или *" size="12" aria-label="Для какого заказа">
+        <input id="chaos-latency" type="number" min="0" max="120000" size="9" placeholder="Задержка, мс" aria-label="Задержка в миллисекундах">
+        <input id="chaos-times" type="number" min="0" max="10000" value="1" size="5" title="Сколько раз сработает; 0 — всегда" aria-label="Число срабатываний">
+        <button type="submit" class="small">Добавить сбой</button>
+      </form>
+      <div id="chaos-services"></div>
     </section>
 
     <section>
