@@ -1,7 +1,7 @@
 """Rules that need no model. They run before everything else and take precedence over everything.
 
 Three groups: what the customer asks for without saying it precisely (a human, a withdrawal),
-how an answer to a confirmation is read, and what can be pulled out of a message by pattern.
+how an answer to a question is read, and what can be pulled out of a message by pattern.
 """
 
 from __future__ import annotations
@@ -29,6 +29,13 @@ DECLINE = re.compile(
     r"|передумал|передумала",
     re.IGNORECASE,
 )
+
+# The answer to a failure names one of the three ways the question offered, in any form the
+# customer puts it. The word alone says it: a hand-over, a closing. Read where a failure is
+# answered, and nowhere else — in another answer an operator may be merely spoken of.
+OPERATOR = re.compile(r"\b(оператор|человек|сотрудник|менеджер)\w*", re.IGNORECASE)
+# закрыть, закройте, закрою: the vowel after «закр» is all that tells the forms apart.
+CLOSING = re.compile(r"\b(закр[оыа]\w*|заверш\w*)", re.IGNORECASE)
 
 # Consent is explicit: the whole message is a yes, with a short tail at most.
 CONFIRM = re.compile(
@@ -73,6 +80,16 @@ def wants_human(text: str) -> bool:
 
 def withdraws(text: str) -> bool:
     return DECLINE.search(text) is not None
+
+
+def names_operator(text: str) -> bool:
+    """The answer to a failure speaks of an operator: a hand-over, whatever form the word takes."""
+    return OPERATOR.search(text) is not None
+
+
+def closes(text: str) -> bool:
+    """The answer to a failure asks to close the request, as the question offered."""
+    return CLOSING.search(text) is not None
 
 
 def keyword_intent(text: str) -> Intent | None:

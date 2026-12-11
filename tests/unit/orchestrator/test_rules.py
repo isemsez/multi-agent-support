@@ -6,9 +6,11 @@ import pytest
 
 from app.guardrails.action_policy import fingerprint
 from app.orchestrator.rules import (
+    closes,
     extract_amount,
     extract_order_id,
     keyword_intent,
+    names_operator,
     read_confirmation,
     wants_human,
     withdraws,
@@ -70,6 +72,25 @@ def test_withdrawal_is_recognized(text: str) -> None:
 @pytest.mark.parametrize("text", ["Да", "Подтверждаю", "Да, подтверждаю", "Неточно помню сумму"])
 def test_consent_and_uncertainty_are_not_withdrawal(text: str) -> None:
     assert withdraws(text) is False
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Оператор", "Передать обращение оператору", "Давайте сотрудника", "Менеджера, пожалуйста"],
+)
+def test_an_answer_to_a_failure_that_speaks_of_an_operator_is_a_hand_over(text: str) -> None:
+    assert names_operator(text) is True
+
+
+@pytest.mark.parametrize("text", ["Закрыть запрос", "Закройте, пожалуйста", "Завершите разговор"])
+def test_an_answer_to_a_failure_that_asks_to_close_is_a_closing(text: str) -> None:
+    assert closes(text) is True
+
+
+@pytest.mark.parametrize("text", ["Повторить попытку", "Попробуйте ещё раз, пожалуйста", "Ещё раз"])
+def test_an_answer_to_a_failure_that_names_neither_is_a_repeat(text: str) -> None:
+    assert names_operator(text) is False
+    assert closes(text) is False
 
 
 @pytest.mark.parametrize(

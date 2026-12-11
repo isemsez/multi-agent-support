@@ -25,7 +25,7 @@ from app.orchestrator.events import Event, EventType, Question
 from app.orchestrator.graph import build_graph
 from app.orchestrator.nodes import TERMINAL_STATUSES
 from app.orchestrator.reads import record_reads
-from app.orchestrator.rules import wants_human, withdraws
+from app.orchestrator.rules import closes, names_operator, wants_human, withdraws
 from app.orchestrator.runtime import Runtime
 from app.orchestrator.state import (
     Approval,
@@ -596,10 +596,18 @@ class Orchestrator:
                 "text": text,
             }
         if question.kind == "failure_choice":
-            return {
-                "decision": "escalate" if human else "stop" if withdrawal else "retry",
-                "text": text,
-            }
+            # The three ways the question offered, by their words in whatever form they come;
+            # anything else asks for the repeat.
+            way = (
+                "escalate"
+                if human
+                else "stop"
+                if withdrawal or closes(text)
+                else "escalate"
+                if names_operator(text)
+                else "retry"
+            )
+            return {"decision": way, "text": text}
         decision = "escalate" if human else "decline" if withdrawal else "user_message"
         if decision == "user_message" and question.approval_id:
             approval = await self.rt.store.approval(UUID(question.approval_id))

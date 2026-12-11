@@ -81,6 +81,30 @@ async def test_the_customer_can_close_a_failed_request(harness: Harness) -> None
     assert done_of(events)["scenario_closed"] is True
 
 
+async def test_the_ways_a_failure_offers_are_understood_as_they_were_offered(
+    harness: Harness,
+) -> None:
+    """The question says «закрыть запрос» and «передать обращение оператору»: written just so,
+    without the openings the rules knew, each is still read for what it is."""
+    routes(harness.llm, "order_status")
+    orders_down(harness)
+    await harness.send("Где заказ ORD-1001?")
+
+    events = await harness.send("Передать обращение оператору")
+
+    assert ticket_of(events)["reason"] == "TOOL_FAILURE"
+    assert done_of(events)["outcome"] == "escalated"
+
+    # And a new dialogue, where the customer closes the request in the words of the question.
+    conversation = await harness.store.create_conversation(user_id=ANYA)
+    harness.conversation = conversation
+    await harness.send("Где заказ ORD-1001?")
+    events = await harness.send("Закрыть запрос")
+
+    assert message_of(events) == texts.STOPPED
+    assert done_of(events)["outcome"] == "declined"
+
+
 async def test_asking_for_a_person_after_a_failure_hands_the_request_over(harness: Harness) -> None:
     routes(harness.llm, "order_status")
     orders_down(harness)
