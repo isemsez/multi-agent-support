@@ -49,14 +49,15 @@ BARE_ID = re.compile(r"^\D*(\d{3,8})\D*$")
 AMOUNT = re.compile(r"(\d[\d\s]{0,10})\s*(?:руб(?:лей|ля|л\.?)?|₽|р\.)", re.IGNORECASE)
 
 # Read top to bottom: a refund beats a cancellation, a cancellation beats a status question.
+#: Asking how an order is doing, as distinct from asking how delivery works.
+ORDER_STATE = (
+    r"где (мой |свой )?заказ|статус|когда (приедет|придёт|придет|прибудет|доставят|будет)"
+    r"|не приш|не прие|не высыла|не отправ|мои заказы"
+)
 KEYWORDS: tuple[tuple[Intent, str], ...] = (
     ("refund", r"возврат|вернут|возвращ|деньги|денег|средств|refund"),
     ("cancel", r"отмен|передумал (покупать|заказывать)|не хочу (этот |этот заказ)|cancel"),
-    (
-        "order_status",
-        r"где (мой |свой )?заказ|статус|когда (приедет|придёт|придет|прибудет|доставят|будет)"
-        r"|доставк|отследить|трек|не приш|не прие|не высыла|не отправ|мои заказы",
-    ),
+    ("order_status", rf"{ORDER_STATE}|доставк|отследить|трек"),
     (
         "faq",
         r"как\b|сколько|можно ли|какие|что делать|правил|политик|услови|срок|гарант|оплат|платеж"
@@ -94,6 +95,9 @@ def closes(text: str) -> bool:
 
 def keyword_intent(text: str) -> Intent | None:
     if QUESTION.match(text):
+        # A question that names an order and asks how it is doing is about that order.
+        if extract_order_id(text) is not None and re.search(ORDER_STATE, text, re.IGNORECASE):
+            return "order_status"
         return "faq"
     for intent, pattern in KEYWORDS:
         if re.search(pattern, text, re.IGNORECASE):
