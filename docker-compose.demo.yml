@@ -1,0 +1,134 @@
+# `make demo`: everything in containers except Ollama, which stays on the host and has to listen
+# on all of its interfaces (OLLAMA_HOST=0.0.0.0) — the containers reach it at host.docker.internal.
+#
+# Over docker-compose.yml, whose database and cache are used as they are, and together with
+# docker-compose.observability.yml for the traces, the metrics and the dashboards. The addresses
+# come from .env.demo (.env.demo.example to copy).
+#
+# The project is built once and run by every service. `migrate` goes first: the admin token of
+# the demo, the schema and the index are made before anything that needs them starts.
+
+x-python: &python
+  # Built by `migrate`; every service runs the same image with a command of its own.
+  image: multi-agent-support-resolution:demo
+  env_file: .env.demo
+  # Ollama stays on the host. Docker Desktop knows the way there; on Linux it is the gateway.
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  restart: unless-stopped
+
+x-token: &token
+  # The admin token of the demo, as `migrate` made it; read when the service starts.
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+  volumes:
+    - demo:/demo:ro
+
+# Until a service answers `/healthz`.
+x-health: &health
+  interval: 5s
+  timeout: 3s
+  retries: 30
+  start_period: 10s
+
+services:
+  migrate:
+    <<: *python
+    build: .
+    restart: "no"
+    command: ["sh", "docker/migrate.sh"]
+    volumes:
+      - demo:/demo
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  orders-service:
+    <<: [*python, *token]
+    command:
+      - uvicorn
+      - mocks.orders_service.main:create_app
+      - --factory
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8001"
+    environment:
+      # The idempotency keys of the service live in the Redis of the project, not on localhost.
+      MOCK_REDIS_URL: redis://redis:6379/0
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/healthz', timeout=2)"
+
+  refunds-service:
+    <<: [*python, *token]
+    command:
+      - uvicorn
+      - mocks.refunds_service.main:create_app
+      - --factory
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8002"
+    environment:
+      MOCK_REDIS_URL: redis://redis:6379/0
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/healthz', timeout=2)"
+
+  app:
+    <<: [*python, *token]
+    environment:
+      # The console is reached from the host; inside the container the application listens on all
+      # of its interfaces, and the port is published on the host's own address only.
+      APP_HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      orders-service:
+        condition: service_healthy
+      refunds-service:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"
+
+  # The shadow worker replays live turns on the candidate. Its port is not published: Prometheus
+  # reads it on the network of the project, and nothing else needs it.
+  shadow:
+    <<: *python
+    command: ["python", "-m", "app.rollout.worker"]
+    environment:
+      APP_HOST: 0.0.0.0
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/healthz', timeout=2)"
+
+volumes:
+  # The admin token of the demo, made by `migrate` when none is set in .env.demo. The same token
+  # for every service, and for every later start of the same demo; gone with `make infra-reset`.
+  demo:

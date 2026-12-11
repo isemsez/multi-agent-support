@@ -3,8 +3,8 @@
 # Images are pinned by version: a moved `latest` once turned authentication on in Phoenix
 # overnight, and every trace came back 401.
 #
-# Prometheus config is bound per mode: dev scrapes the host app, demo scrapes compose services
-# (docker-compose.demo.yml overrides the mount with infra/prometheus-demo.yml).
+# Prometheus config is bound per mode, chosen by PROMETHEUS_CONFIG: dev scrapes the host app,
+# demo (make demo) the services of the project. The dev mode is the default.
 services:
   phoenix:
     image: arizephoenix/phoenix:22.1.0
@@ -23,7 +23,7 @@ services:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.retention.time=15d
     volumes:
-      - ./infra/prometheus-dev.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/${PROMETHEUS_CONFIG:-prometheus-dev.yml}:/etc/prometheus/prometheus.yml:ro
     ports:
       - "127.0.0.1:9090:9090"
 

@@ -7,6 +7,11 @@ scrape_configs:
   - job_name: support-bot
     static_configs:
       - targets: ["app:8000"]
+  # The shadow worker replays live turns on the candidate. Its model calls cost real money and
+  # are read under the names the application uses; no turn of a replay is counted by it.
+  - job_name: support-bot-shadow
+    static_configs:
+      - targets: ["shadow:8003"]
   # The metrics carry the name of their service themselves (`service`); a target label would
   # take that name from them.
   - job_name: mock-services

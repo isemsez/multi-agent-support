@@ -1,0 +1,31 @@
+# What the image does not need. The build context is the working tree.
+.git
+.github
+.venv
+**/__pycache__
+.mypy_cache
+.ruff_cache
+.pytest_cache
+.hypothesis
+.idea
+.vscode
+
+# Secrets stay on the host: the containers get .env.demo through `env_file`.
+.env
+.env.demo
+*.env.local
+
+# Made by runs, not read by them
+evals/out
+data/mock
+*.log
+
+# For the people who read the repository, not for the services
+tests
+docs
+contracts
+about.md
+README.md
+Dockerfile
+docker-compose*.yml
+Makefile

@@ -1,16 +1,22 @@
 .DEFAULT_GOAL := help
 .PHONY: help install infra infra-down infra-reset obs obs-down migrate ingest pricing clients mocks app shadow dev \
+        demo demo-logs demo-token demo-down \
         test test-all lint format check eval eval-dry eval-h1 eval-h2 eval-h3 eval-compare eval-review traffic replay \
         rollback cleanup clean
 
 # The three services of the observability overlay, and the whole project: base file and overlay.
 OBS := phoenix prometheus grafana
 OBS_FILES := -f docker-compose.yml -f docker-compose.observability.yml
+# Everything in containers (`make demo`), and the same for stopping: with every file named, no
+# service of another mode is left out as an orphan.
+DEMO_FILES := $(OBS_FILES) -f docker-compose.demo.yml
+COMPOSE := docker compose $(DEMO_FILES)
+DEMO := PROMETHEUS_CONFIG=prometheus-demo.yml $(COMPOSE)
 
 help:
 	@echo "install     install dependencies"
 	@echo "infra       start Postgres and Redis (docker)"
-	@echo "infra-down  stop Postgres and Redis"
+	@echo "infra-down  stop everything, the demo included, keeping what it stored"
 	@echo "infra-reset stop everything and drop all data, the observability stack included"
 	@echo "obs         start Phoenix, Prometheus and Grafana (docker)"
 	@echo "obs-down    stop those three, keeping what they stored"
@@ -21,6 +27,9 @@ help:
 	@echo "app         start the app on http://127.0.0.1:8000"
 	@echo "shadow      start the shadow worker: live turns replayed on the candidate (port 8003)"
 	@echo "dev         infra check, mocks, app and shadow worker in one command; dev ARGS=--no-shadow"
+	@echo "demo        everything in containers except Ollama; needs .env.demo (copy .env.demo.example)"
+	@echo "demo-token  the admin token of this run; demo-logs what app and worker write"
+	@echo "demo-down   stop the app, the worker and the mock services; the rest keeps running"
 	@echo "test        unit tests; test-all adds integration, contract and e2e"
 	@echo "lint        ruff check and format check; check adds mypy"
 	@echo "eval        run the golden set on real models: eval ARGS=\"--arm no-rag --tag faq\""
@@ -40,12 +49,12 @@ infra:
 	docker compose up -d --wait
 
 infra-down:
-	docker compose down
+	$(COMPOSE) down --remove-orphans
 
-# Over both files. A stopped container of the overlay outlives `down -v` of the base file,
+# With every file named. A stopped container of the overlay outlives `down -v` of the base file,
 # and cannot be started again on the network that went with it.
 infra-reset:
-	docker compose $(OBS_FILES) down -v
+	$(COMPOSE) down -v --remove-orphans
 
 obs:
 	docker compose $(OBS_FILES) up -d --wait $(OBS)
@@ -76,6 +85,27 @@ shadow:
 
 dev:
 	uv run python scripts/dev.py $(ARGS)
+
+# Ollama stays on the host and must listen on all of its interfaces: OLLAMA_HOST=0.0.0.0
+demo:
+	@test -f .env.demo || { echo "copy .env.demo.example to .env.demo first"; exit 2; }
+	@$(DEMO) up -d --build --wait --wait-timeout 300 || { \
+		echo "Not everything came up. What was written:"; \
+		echo "  make demo-logs   and   $(COMPOSE) logs --tail 40 migrate"; exit 1; }
+	@echo "  chat        http://127.0.0.1:8000"
+	@echo "  console     http://127.0.0.1:8000/admin  — the token of this run: make demo-token"
+	@echo "  traces      http://127.0.0.1:6006   dashboards http://127.0.0.1:3000   metrics http://127.0.0.1:9090"
+
+demo-logs:
+	$(DEMO) logs -f --tail 40 app shadow
+
+# The application makes a token at every start when none is set, and prints it to its console.
+demo-token:
+	@$(COMPOSE) logs app | grep ADMIN_TOKEN= | tail -1
+
+# Only what the demo file adds: Postgres, Redis and the observability stack stay as they were.
+demo-down:
+	docker compose -f docker-compose.yml -f docker-compose.demo.yml rm -sf app shadow orders-service refunds-service migrate
 
 test:
 	uv run pytest -m "not integration and not contract and not e2e"
