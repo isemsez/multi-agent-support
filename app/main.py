@@ -22,7 +22,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.types import ASGIApp, Receive, Scope, Send
 from structlog.contextvars import bind_contextvars, unbind_contextvars
 
-from app.api import admin, conversations
+from app.api import admin, conversations, rollout
 from app.api.dependencies import require_admin
 from app.api.errors import ApiError, error_body
 from app.bootstrap import schema_status
@@ -61,7 +61,8 @@ def create_app(settings: Settings | None = None, *, context: AppContext | None =
     app.add_middleware(RequestLog)
     app.include_router(conversations.router)
     # Every admin route asks for the token; with the feature off the whole router is not there.
-    app.include_router(admin.router, dependencies=[Depends(require_admin)])
+    for guarded in (admin.router, rollout.router):
+        app.include_router(guarded, dependencies=[Depends(require_admin)])
 
     @app.exception_handler(ApiError)
     async def handle_api_error(request: Request, error: ApiError) -> JSONResponse:

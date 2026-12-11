@@ -19,6 +19,7 @@ from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from pydantic import SecretStr
 from redis.asyncio import Redis
 
+from app.api.chaos import Chaos
 from app.config import Settings
 from app.integrations.tools import SupportTools
 from app.llm.client import OpenAiCompatibleLlm
@@ -112,6 +113,8 @@ class AppContext:
     releases: Releases | None = None
     #: Watches the traffic of the candidate while it serves. Tests look by hand instead.
     canary: Canary | None = None
+    #: Reaches the fault injection of the mock services for the console. Tests route it in process.
+    chaos: Chaos | None = None
     closers: list[Closer] = field(default_factory=list)
     #: The time the service reads. Tests freeze it; production asks the clock.
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
@@ -206,6 +209,14 @@ async def open_context(settings: Settings) -> AsyncIterator[AppContext]:
             variant_for=releases.for_new,
             releases=releases,
             canary=canary,
+            # The services answer the fault injection to the token of the application.
+            chaos=Chaos(
+                {
+                    "orders": settings.orders_service_url,
+                    "refunds": settings.refunds_service_url,
+                },
+                settings.admin_token.get_secret_value() if settings.admin_token else None,
+            ),
             obs=obs,
         )
 

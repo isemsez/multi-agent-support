@@ -55,15 +55,23 @@ def asgi_client(app: FastAPI, base_url: str = "http://test") -> httpx2.AsyncClie
 
 
 class ServiceRouter(httpx2.AsyncBaseTransport):
-    """Carries requests to the in-process mock services, by port: 8001 orders, 8002 refunds."""
+    """Carries requests to the in-process mock services, by port: 8001 orders, 8002 refunds.
 
-    def __init__(self, orders: FastAPI, refunds: FastAPI, requests: list[str]) -> None:
+    A port in `away` is nobody's: the connection is refused, as to a service that is down.
+    """
+
+    def __init__(
+        self, orders: FastAPI, refunds: FastAPI, requests: list[str], *, away: int = 0
+    ) -> None:
         self._orders = httpx2.ASGITransport(app=orders)
         self._refunds = httpx2.ASGITransport(app=refunds)
         self._requests = requests
+        self._away = away
 
     async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
         self._requests.append(f"{request.method} {request.url.path}")
+        if request.url.port == self._away:
+            raise httpx2.ConnectError("Connection refused", request=request)
         if request.url.port == 8001:
             return await self._orders.handle_async_request(request)
         return await self._refunds.handle_async_request(request)

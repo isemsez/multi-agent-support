@@ -84,6 +84,15 @@ class Look:
     reason: str | None = None
     at: datetime | None = None
 
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "verdict": self.verdict,
+            "reason": self.reason,
+            "at": self.at.isoformat() if self.at is not None else None,
+            "candidate": self.candidate.as_dict(),
+            "stable": self.stable.as_dict(),
+        }
+
 
 def figures(variant: str, outcomes: Sequence[str]) -> Figures:
     return Figures(
