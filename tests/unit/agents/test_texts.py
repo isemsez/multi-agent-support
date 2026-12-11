@@ -94,16 +94,28 @@ def test_results_of_actions() -> None:
 
 
 @pytest.mark.parametrize(
-    ("code", "policy_ref", "words"),
+    ("code", "policy_ref", "expected"),
     [
-        ("ORDER_NOT_DELIVERED", "refund_policy:window_days=14", "только после доставки"),
-        ("RETURN_WINDOW_CLOSED", "refund_policy:window_days=14", "в течение 14 дней"),
-        ("RETURN_WINDOW_CLOSED", "unknown-policy", "срок возврата истёк (unknown-policy)"),
-        ("ALREADY_REFUNDED", "refund_policy:window_days=14", "уже сделан"),
-        ("SOMETHING_NEW", "refund_policy:window_days=14", "сейчас недоступен"),
+        (
+            "ORDER_NOT_DELIVERED",
+            "refund_policy:window_days=14",
+            "возврат возможен только после доставки заказа.",
+        ),
+        (
+            "RETURN_WINDOW_CLOSED",
+            "refund_policy:window_days=14",
+            "срок возврата истёк — вернуть товар можно в течение 14 дней после получения.",
+        ),
+        ("RETURN_WINDOW_CLOSED", "unknown-policy", "срок возврата истёк."),
+        ("ALREADY_REFUNDED", "refund_policy:window_days=14", "по этому заказу возврат уже сделан."),
+        (
+            "SOMETHING_NEW",
+            "refund_policy:window_days=14",
+            "возврат по этому заказу сейчас недоступен.",
+        ),
     ],
 )
-def test_policy_reasons(code: str, policy_ref: str, words: str) -> None:
+def test_policy_reasons(code: str, policy_ref: str, expected: str) -> None:
     eligibility = EligibilityInfo(
         order_id="ORD-1001",
         eligible=False,
@@ -115,8 +127,9 @@ def test_policy_reasons(code: str, policy_ref: str, words: str) -> None:
 
     text = policy_reason(eligibility)
 
-    assert text.startswith("Вернуть товар за заказ ORD-1001 сейчас нельзя:")
-    assert words in text
+    assert text == "Вернуть товар за заказ ORD-1001 сейчас нельзя: " + expected
+    # The rule as the service names it is for the trace, not for the customer.
+    assert "refund_policy:" not in text
 
 
 def test_cap_note_and_service_down() -> None:
@@ -130,9 +143,7 @@ def test_cap_note_and_service_down() -> None:
     )
     error = ToolError("SERVICE_UNAVAILABLE", tool="orders.get_order", transient=True)
 
-    assert cap_note(eligibility) == (
-        "Сервис ограничил сумму: вернуть можно не более 1 000 ₽ (refund_policy:window_days=14)."
-    )
+    assert cap_note(eligibility) == ("Сервис ограничил сумму: вернуть можно не более 1 000 ₽.")
     assert service_down(error) == (
         "Сервис временно недоступен. Повторить попытку, передать обращение оператору "
         "или закрыть запрос?"

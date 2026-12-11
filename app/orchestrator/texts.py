@@ -107,12 +107,13 @@ def order_cancelled(result: ActionResult) -> str:
 
 
 def policy_reason(eligibility: EligibilityInfo) -> str:
-    """Why the service refused, in words, with the rule it names."""
+    """Why the service refused, in words. The rule it names is in the trace; the customer is
+    told what it comes to."""
     window = _WINDOW.search(eligibility.policy_ref)
     reasons = {
         "ORDER_NOT_DELIVERED": "возврат возможен только после доставки заказа",
         "RETURN_WINDOW_CLOSED": (
-            f"срок возврата истёк: вернуть товар можно в течение {window.group(1)} дней "
+            f"срок возврата истёк — вернуть товар можно в течение {window.group(1)} дней "
             "после получения"
             if window
             else "срок возврата истёк"
@@ -120,17 +121,11 @@ def policy_reason(eligibility: EligibilityInfo) -> str:
         "ALREADY_REFUNDED": "по этому заказу возврат уже сделан",
     }
     base = reasons.get(eligibility.code, "возврат по этому заказу сейчас недоступен")
-    return (
-        f"Вернуть товар за заказ {eligibility.order_id} сейчас нельзя: "
-        f"{base} ({eligibility.policy_ref})."
-    )
+    return f"Вернуть товар за заказ {eligibility.order_id} сейчас нельзя: {base}."
 
 
 def cap_note(eligibility: EligibilityInfo) -> str:
-    return (
-        f"Сервис ограничил сумму: вернуть можно не более {money(eligibility.max_amount)} "
-        f"({eligibility.policy_ref})."
-    )
+    return f"Сервис ограничил сумму: вернуть можно не более {money(eligibility.max_amount)}."
 
 
 def service_down(error: ToolError) -> str:

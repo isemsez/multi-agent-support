@@ -61,7 +61,7 @@ async def test_an_order_that_left_the_warehouse_cannot_be_cancelled(harness: Har
     ("order_id", "expected"),
     [
         ("ORD-1003", "возврат возможен только после доставки заказа"),
-        ("ORD-1002", "срок возврата истёк: вернуть товар можно в течение 14 дней после получения"),
+        ("ORD-1002", "срок возврата истёк — вернуть товар можно в течение 14 дней после получения"),
         ("ORD-1004", "по этому заказу возврат уже сделан"),
     ],
 )
@@ -70,11 +70,8 @@ async def test_a_refund_the_service_refuses_never_reaches_confirmation(
 ) -> None:
     events = await ask_refund(harness, f"Вернуть товар из заказа {order_id}, не подошёл размер")
 
-    # The refusal names the rule of the service, so the customer can see why.
-    assert (
-        f"Вернуть товар за заказ {order_id} сейчас нельзя: {expected}"
-        " (refund_policy:window_days=14)." in message_of(events)
-    )
+    # The refusal says what the rule of the service comes to; the rule itself stays in the trace.
+    assert message_of(events) == (f"Вернуть товар за заказ {order_id} сейчас нельзя: {expected}.")
     assert question_of(events) is None
     assert done_of(events)["outcome"] == "answered"
     assert tools_of(events) == ["get_order", "check_eligibility"]
@@ -88,7 +85,7 @@ async def test_the_refund_sum_is_cut_to_the_ceiling_of_the_service(harness: Harn
     assert question is not None
     assert question["text"] == (
         "Подтвердите: возврат 7 990 ₽ за заказ ORD-1001. Причина: не подошёл размер.\n"
-        "Сервис ограничил сумму: вернуть можно не более 7 990 ₽ (refund_policy:window_days=14)."
+        "Сервис ограничил сумму: вернуть можно не более 7 990 ₽."
     )
     assert question["action"]["amount"] == 7990.0
 
