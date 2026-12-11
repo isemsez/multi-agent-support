@@ -489,7 +489,7 @@ place(
     series(
         "Ходов в минуту по варианту",
         [query(f"sum by (variant) (rate(support_turns_total[{RATE}])) * 60", "{{variant}}")],
-        line(Y_ROW, 0, 8, 7),
+        line(Y_ROW, 0, 6, 7),
         "short",
         min=0,
         soft_max=1,
@@ -497,7 +497,7 @@ place(
     series(
         "p95 хода по варианту",
         [query(quantile(0.95, "total", RATE, by="variant"), "{{variant}}")],
-        line(Y_ROW, 8, 8, 7),
+        line(Y_ROW, 6, 6, 7),
         "s",
         min=0,
     ),
@@ -509,10 +509,23 @@ place(
                 "{{dimension}}",
             )
         ],
-        line(Y_ROW, 16, 8, 7),
+        line(Y_ROW, 12, 6, 7),
         "short",
         min=0,
         soft_max=1,
+    ),
+    series(
+        "Очередь shadow",
+        [query("sum by (status) (support_shadow_queue_items)", "{{status}}")],
+        line(Y_ROW, 18, 6, 7),
+        "short",
+        min=0,
+        soft_max=2,
+        mappings=[mapping({"queued": "ждёт прогона", "running": "прогоняется"})],
+        description=(
+            "Живые ходы, отданные воркеру shadow (`make shadow`). Растёт — воркер не успевает,"
+            " остановлен или превысил свой бюджет на час."
+        ),
     ),
 )
 
@@ -609,7 +622,11 @@ DASHBOARD = {
 def main() -> None:
     OUTPUT.mkdir(parents=True, exist_ok=True)
     target = OUTPUT / "support-bot-overview.json"
-    target.write_text(json.dumps(DASHBOARD, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    target.write_text(
+        json.dumps(DASHBOARD, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
     print(f"{target}: {len(PANELS)} panels")
 
 

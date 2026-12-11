@@ -190,3 +190,63 @@ def test_off_answers_every_call_and_records_nothing() -> None:
     OFF.tool_finished("get_order", ok=True)
     OFF.shadow("intent")
     assert OFF.tracing.enabled is False
+
+
+async def test_nothing_of_a_replay_counts_as_a_turn_of_the_service() -> None:
+    """Its models are paid for like any other; its turns and tool calls are nobody's."""
+    metrics = Metrics(models=("m",))
+    obs = Observability(Tracing(None), metrics, live=False)
+
+    obs.turn_finished(
+        intent="faq",
+        outcome="answered",
+        variant="candidate",
+        qa_mode="strict",
+        latency_ms=10,
+        first_visible_ms=5,
+        cost_usd=0.004,
+    )
+    obs.tool_finished("get_order", ok=True)
+    obs.llm(
+        LlmCallRecord(
+            role="answer",
+            model="m",
+            provider="fake",
+            prompt_id="knowledge.answer@2",
+            usage=Usage(prompt_tokens=10, completion_tokens=5),
+            cost_usd=0.004,
+            latency_ms=5,
+        )
+    )
+
+    page = exposition(metrics).splitlines()
+    for name in ("support_turns_total", "support_tool_calls_total", "support_escalations_total"):
+        counted = [float(line.rsplit(" ", 1)[1]) for line in page if line.startswith(f"{name}{{")]
+        assert counted and sum(counted) == 0
+    assert (
+        metrics.registry.get_sample_value(
+            "support_llm_cost_usd_total", {"model": "m", "role": "answer"}
+        )
+        == 0.004
+    )
+
+
+def test_the_series_of_the_shadow_exist_from_the_start_at_zero() -> None:
+    page = exposition(Metrics()).splitlines()
+
+    assert {
+        line.split("{")[1].split("}")[0]
+        for line in page
+        if line.startswith("support_shadow_runs_total{")
+    } == {
+        'differs="yes",result="compared"',
+        'differs="no",result="compared"',
+        'differs="yes",result="skipped"',
+        'differs="no",result="skipped"',
+        'differs="yes",result="failed"',
+        'differs="no",result="failed"',
+    }
+    assert [line for line in page if line.startswith("support_shadow_queue_items{")] == [
+        'support_shadow_queue_items{status="queued"} 0.0',
+        'support_shadow_queue_items{status="running"} 0.0',
+    ]

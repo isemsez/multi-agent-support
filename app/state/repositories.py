@@ -10,11 +10,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Any, Literal, cast
+from uuid import UUID
 
 from sqlalchemy import func, select, update
+from sqlalchemy.engine import CursorResult
 
-from app.orchestrator.state import HistoryMessage
+from app.orchestrator.state import HistoryMessage, TurnDone
 from app.state.db import Database
 from app.state.models import (
     Approval,
@@ -23,6 +25,8 @@ from app.state.models import (
     Flag,
     Message,
     RolloutEvent,
+    ShadowQueueItem,
+    ShadowRun,
     Ticket,
     TurnStat,
 )
@@ -84,7 +88,24 @@ class TurnRecord:
     now: datetime | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class QueuedTurn:
+    """A live turn in line for the shadow worker."""
+
+    id: uuid.UUID
+    conversation_id: uuid.UUID
+    scenario_id: str
+    turn_no: int
+    #: The live turn as it was queued: a `TurnDone`, as JSON.
+    input: dict[str, Any]
+    created_at: datetime
+
+
 class Store:
+    #: Whether what is written through this store is kept. A replay may run only over a store
+    #: that keeps nothing.
+    keeps_writes: bool = True
+
     def __init__(self, db: Database) -> None:
         self._db = db
 
@@ -469,6 +490,141 @@ class Store:
             for row in rows
         ]
 
+    # The shadow queue
+
+    async def enqueue_shadow(self, done: TurnDone) -> None:
+        """Put a finished live turn in line for the shadow worker."""
+        live = done.input.session
+        async with self._db.session() as session:
+            session.add(
+                ShadowQueueItem(
+                    conversation_id=UUID(live.conversation_id),
+                    scenario_id=live.scenario_id,
+                    turn_no=done.input.turn.number,
+                    input=done.model_dump(mode="json"),
+                )
+            )
+            await session.commit()
+
+    async def claim_shadow(self) -> QueuedTurn | None:
+        """Take the first turn in line and mark it running. Two takers never get the same one."""
+        async with self._db.session() as session:
+            first = (
+                select(ShadowQueueItem.id)
+                .where(ShadowQueueItem.status == "queued")
+                .order_by(ShadowQueueItem.created_at, ShadowQueueItem.id)
+                .limit(1)
+                .with_for_update(skip_locked=True)
+                .scalar_subquery()
+            )
+            row = (
+                await session.execute(
+                    update(ShadowQueueItem)
+                    .where(ShadowQueueItem.id == first)
+                    .values(status="running", started_at=func.now())
+                    .returning(ShadowQueueItem)
+                )
+            ).scalar_one_or_none()
+            await session.commit()
+        return _queued(row) if row is not None else None
+
+    async def finish_shadow(
+        self,
+        item: QueuedTurn,
+        *,
+        status: str,
+        candidate: dict[str, Any],
+        diff: dict[str, Any],
+    ) -> None:
+        """Store what the replay came to and close the item, in one transaction."""
+        async with self._db.session() as session:
+            session.add(
+                ShadowRun(
+                    queue_id=item.id,
+                    conversation_id=item.conversation_id,
+                    turn_no=item.turn_no,
+                    live={
+                        "variant": item.input.get("release", {}).get("variant"),
+                        "figures": dict(item.input.get("figures") or {}),
+                    },
+                    candidate=candidate,
+                    diff=diff,
+                )
+            )
+            await session.execute(
+                update(ShadowQueueItem)
+                .where(ShadowQueueItem.id == item.id)
+                .values(status=status, completed_at=func.now())
+            )
+            await session.commit()
+
+    async def shadow_runs(self, *, limit: int = 50) -> list[dict[str, Any]]:
+        """The replays that were run, newest first: the live turn and what the replay did."""
+        async with self._db.session() as session:
+            rows = (
+                await session.scalars(
+                    select(ShadowRun)
+                    .order_by(ShadowRun.created_at.desc(), ShadowRun.turn_no.desc())
+                    .limit(limit)
+                )
+            ).all()
+        return [
+            {
+                "conversation_id": row.conversation_id,
+                "turn_no": row.turn_no,
+                "live": row.live,
+                "candidate": row.candidate,
+                "diff": row.diff,
+                "at": row.created_at,
+            }
+            for row in rows
+        ]
+
+    async def abandon_shadow(self, item_id: uuid.UUID) -> None:
+        """Close an item whose run could not be recorded, so that it is not left as running."""
+        async with self._db.session() as session:
+            await session.execute(
+                update(ShadowQueueItem)
+                .where(ShadowQueueItem.id == item_id)
+                .values(status="failed", completed_at=func.now())
+            )
+            await session.commit()
+
+    async def requeue_shadow(self) -> int:
+        """Put back every item left running: the worker that took them is gone."""
+        async with self._db.session() as session:
+            result = cast(
+                CursorResult[Any],
+                await session.execute(
+                    update(ShadowQueueItem)
+                    .where(ShadowQueueItem.status == "running")
+                    .values(status="queued", started_at=None)
+                ),
+            )
+            await session.commit()
+        return int(result.rowcount or 0)
+
+    async def shadow_backlog(self) -> dict[str, int]:
+        """How many items are in line for the shadow worker or in its hand, by status."""
+        async with self._db.session() as session:
+            rows = await session.execute(
+                select(ShadowQueueItem.status, func.count())
+                .where(ShadowQueueItem.status.in_(("queued", "running")))
+                .group_by(ShadowQueueItem.status)
+            )
+        return {status: count for status, count in rows.all()}
+
+
+def _queued(row: ShadowQueueItem) -> QueuedTurn:
+    return QueuedTurn(
+        id=row.id,
+        conversation_id=row.conversation_id,
+        scenario_id=row.scenario_id,
+        turn_no=row.turn_no,
+        input=dict(row.input),
+        created_at=row.created_at,
+    )
+
 
 def transcript(messages: Sequence[HistoryMessage], *, limit: int = 12) -> str:
     """The tail of the dialogue as a ticket shows it."""
@@ -480,6 +636,7 @@ __all__ = [
     "NewMessage",
     "NotFound",
     "NotPending",
+    "QueuedTurn",
     "Store",
     "StoreError",
     "TurnRecord",

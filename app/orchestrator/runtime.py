@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import cast, get_args
+
+import structlog
 
 from app.agents.action import ActionAgent
 from app.agents.knowledge import KnowledgeAgent
@@ -15,7 +17,7 @@ from app.integrations.tools import SupportTools, utc_now
 from app.llm.types import LlmClient, ModelRole, ModelSpec, model_aliases
 from app.observability import Observability
 from app.observability.observer import OFF
-from app.orchestrator.state import Release
+from app.orchestrator.state import Release, TurnDone
 from app.prompts import PromptRegistry
 from app.rag.embeddings import Embedder
 from app.state.db import Database
@@ -26,6 +28,11 @@ APPROVAL_TTL = timedelta(hours=24)
 ROLES = frozenset(get_args(ModelRole))
 #: What tells two variants apart for the agents: its models and its prompt versions.
 VariantKey = tuple[tuple[tuple[str, str], ...], tuple[tuple[str, int], ...]]
+#: Hears of every customer turn that ran to its end, with what went into it. The rollout
+#: module listens, to run the turn again behind the scenes; nothing else does.
+AfterTurn = Callable[[TurnDone], Awaitable[None]]
+
+log = structlog.get_logger(__name__)
 
 
 class ReleaseError(ValueError):
@@ -62,12 +69,22 @@ class Runtime:
     obs: Observability = field(default_factory=lambda: OFF)
     #: What a variant may call a model by. Empty means: as the settings name them.
     aliases: Mapping[str, ModelSpec] = field(default_factory=dict)
+    after_turn: AfterTurn | None = None
 
     def __post_init__(self) -> None:
         if not self.aliases:
             self.aliases = model_aliases(self.settings)
         self._default = Agents.behind(self.llm, self.prompts)
         self._by_variant: dict[VariantKey, Agents] = {}
+
+    async def report(self, done: TurnDone) -> None:
+        """Tell whoever listens of a finished turn. A turn must survive a listener that cannot."""
+        if self.after_turn is None:
+            return
+        try:
+            await self.after_turn(done)
+        except Exception:
+            log.exception("turn.report_failed", conversation_id=done.input.session.conversation_id)
 
     def agents(self, release: Release) -> Agents:
         """The agents as the variant of this turn fixes them.

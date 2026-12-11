@@ -76,10 +76,13 @@ def app_over(settings: Settings, context: AppContext) -> FastAPI:
 
 
 @pytest.fixture
-async def api(harness: Harness, redis_client: Redis) -> AsyncIterator[Api]:
+async def api(harness: Harness, redis_client: Redis, test_db_url: str) -> AsyncIterator[Api]:
+    # The settings name the test database: `/readyz` asks the one they name, and a test must
+    # not read the schema of the development one.
     settings = Settings(
         _env_file=None,
         environment="test",
+        database_url=test_db_url,
         admin_enabled=True,
         admin_token=SecretStr("test-admin-token"),
     )

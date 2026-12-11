@@ -14,7 +14,14 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Literal
 
-from prometheus_client import CollectorRegistry, Counter, GCCollector, Histogram, ProcessCollector
+from prometheus_client import (
+    CollectorRegistry,
+    Counter,
+    Gauge,
+    GCCollector,
+    Histogram,
+    ProcessCollector,
+)
 
 #: A turn of a chat bot takes seconds, not milliseconds: the buckets go up to a slow local model.
 LATENCY_BUCKETS = (
@@ -66,6 +73,10 @@ FAILED_CODES = ("SERVICE_UNAVAILABLE", "RATE_LIMITED", "INVALID_INPUT", "CONFLIC
 ROLES = ("router", "slot", "groundedness", "answer", "judge", "summary")
 #: What a shadow run can differ from the live turn in.
 SHADOW_DIMENSIONS = ("intent", "outcome", "cost", "latency")
+#: What came of a shadow run: it was compared with the live turn, could not be run on the same
+#: dialogue, or failed.
+SHADOW_RESULTS = ("compared", "skipped", "failed")
+QUEUE_STATUSES = ("queued", "running")
 
 ToolStatus = Literal["ok", "refused", "error"]
 
@@ -132,6 +143,24 @@ class Metrics:
             ("dimension",),
             registry=self.registry,
         )
+        self.shadow_runs = Counter(
+            "support_shadow_runs_total",
+            "Shadow runs by what came of them, and whether the run differed from the live turn",
+            ("result", "differs"),
+            registry=self.registry,
+        )
+        self.shadow_queue = Gauge(
+            "support_shadow_queue_items",
+            "Live turns in line for the shadow worker, by status",
+            ("status",),
+            registry=self.registry,
+        )
+        self.shadow_wait = Histogram(
+            "support_shadow_queue_wait_seconds",
+            "How long a live turn waited for its shadow run",
+            buckets=LATENCY_BUCKETS,
+            registry=self.registry,
+        )
         self._at_zero(variants, models, shadow_dimensions)
 
     def _at_zero(
@@ -158,6 +187,11 @@ class Metrics:
                 self.llm_cost.labels(model, role)
         for dimension in shadows:
             self.shadow_diff.labels(dimension)
+        for result in SHADOW_RESULTS:
+            for differs in ("yes", "no"):
+                self.shadow_runs.labels(result, differs)
+        for status in QUEUE_STATUSES:
+            self.shadow_queue.labels(status)
 
     def turn(
         self,
@@ -203,3 +237,12 @@ class Metrics:
 
     def shadow(self, dimension: str) -> None:
         self.shadow_diff.labels(dimension).inc()
+
+    def shadow_run(self, *, result: str, differs: bool) -> None:
+        self.shadow_runs.labels(result, "yes" if differs else "no").inc()
+
+    def shadow_waiting(self, status: str, items: int) -> None:
+        self.shadow_queue.labels(status).set(items)
+
+    def shadow_waited(self, seconds: float) -> None:
+        self.shadow_wait.observe(seconds)

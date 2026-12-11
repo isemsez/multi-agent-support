@@ -46,8 +46,18 @@ class Database:
         self.sessions = async_sessionmaker(engine, expire_on_commit=False)
 
     @classmethod
-    def connect(cls, url: str, *, pool_size: int = 5) -> Database:
-        engine = create_async_engine(url, pool_size=pool_size, max_overflow=2, pool_pre_ping=True)
+    def connect(
+        cls, url: str, *, pool_size: int = 5, max_overflow: int = 2, read_only: bool = False
+    ) -> Database:
+        """`read_only`: Postgres itself refuses every write on these connections, whatever asks
+        for one. A shadow replay reads through them and cannot change a row by mistake."""
+        engine = create_async_engine(
+            url,
+            pool_size=pool_size,
+            max_overflow=max_overflow,
+            pool_pre_ping=True,
+            connect_args={"options": "-c default_transaction_read_only=on"} if read_only else {},
+        )
         return cls(engine)
 
     @asynccontextmanager

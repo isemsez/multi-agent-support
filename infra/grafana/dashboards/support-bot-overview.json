@@ -1111,7 +1111,7 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "w": 8,
+        "w": 6,
         "h": 7,
         "x": 0,
         "y": 36
@@ -1170,9 +1170,9 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "w": 8,
+        "w": 6,
         "h": 7,
-        "x": 8,
+        "x": 6,
         "y": 36
       },
       "fieldConfig": {
@@ -1228,9 +1228,9 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "w": 8,
+        "w": 6,
         "h": 7,
-        "x": 16,
+        "x": 12,
         "y": 36
       },
       "fieldConfig": {
@@ -1279,6 +1279,79 @@
     },
     {
       "id": 23,
+      "type": "timeseries",
+      "title": "Очередь shadow",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "w": 6,
+        "h": 7,
+        "x": 18,
+        "y": 36
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true,
+            "pointSize": 4,
+            "axisSoftMax": 2
+          },
+          "min": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "queued": {
+                  "text": "ждёт прогона"
+                },
+                "running": {
+                  "text": "прогоняется"
+                }
+              }
+            }
+          ],
+          "description": "Живые ходы, отданные воркеру shadow (`make shadow`). Растёт — воркер не успевает, остановлен или превысил свой бюджет на час."
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (status) (support_shadow_queue_items)",
+          "legendFormat": "{{status}}",
+          "range": true,
+          "instant": false,
+          "format": "time_series"
+        }
+      ],
+      "transformations": []
+    },
+    {
+      "id": 24,
       "type": "row",
       "title": "Сервисы, на которые опирается бот",
       "collapsed": false,
@@ -1291,7 +1364,7 @@
       "panels": []
     },
     {
-      "id": 24,
+      "id": 25,
       "type": "timeseries",
       "title": "Запросов в секунду",
       "description": "",
@@ -1350,7 +1423,7 @@
       "transformations": []
     },
     {
-      "id": 25,
+      "id": 26,
       "type": "timeseries",
       "title": "p95 ответа сервиса",
       "description": "",
@@ -1408,7 +1481,7 @@
       "transformations": []
     },
     {
-      "id": 26,
+      "id": 27,
       "type": "timeseries",
       "title": "Доля неудавшихся вызовов",
       "description": "",
@@ -1466,7 +1539,7 @@
       "transformations": []
     },
     {
-      "id": 27,
+      "id": 28,
       "type": "timeseries",
       "title": "Инъекции сбоев",
       "description": "",

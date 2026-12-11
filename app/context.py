@@ -34,6 +34,7 @@ from app.prompts import PromptRegistry
 from app.rag.embeddings import Embedder, EmbeddingCache, OllamaEmbedder
 from app.rollout.flags import ReleaseFlags
 from app.rollout.releases import Releases
+from app.rollout.shadow import ShadowQueue
 from app.rollout.variants import Variants
 from app.state.db import Database
 from app.state.models import Conversation
@@ -57,6 +58,25 @@ async def stable(conversation: Conversation) -> Release:
 
 async def always_stable(conversation_id: UUID) -> str:
     return "stable"
+
+
+def model_names(settings: Settings) -> list[str]:
+    """The models the settings name. Their series exist from the start, at zero."""
+    return [
+        name
+        for name in (settings.model_small, settings.model_large, settings.local_small_model)
+        if name
+    ]
+
+
+def embedder_for(settings: Settings, redis: Redis | None) -> OllamaEmbedder:
+    """The embedder, with its cache where a text embedded once is not embedded again."""
+    return OllamaEmbedder(
+        settings.ollama_base_url,
+        settings.embedding_model,
+        settings.embedding_dim,
+        cache=EmbeddingCache(redis),
+    )
 
 
 def startup_notes(settings: Settings) -> None:
@@ -112,18 +132,7 @@ async def open_context(settings: Settings) -> AsyncIterator[AppContext]:
         print(f"\n  ADMIN_TOKEN={settings.admin_token.get_secret_value()}\n", flush=True)
     obs = Observability(
         Tracing(settings),
-        Metrics(
-            # The series of these models exist from the start, at zero.
-            models=[
-                name
-                for name in (
-                    settings.model_small,
-                    settings.model_large,
-                    settings.local_small_model,
-                )
-                if name
-            ]
-        ),
+        Metrics(models=model_names(settings)),
     )
     obs.start()
     async with AsyncExitStack() as stack:
@@ -133,12 +142,7 @@ async def open_context(settings: Settings) -> AsyncIterator[AppContext]:
         redis = create_redis(settings.redis_url) if settings.redis_url else None
         if redis is not None:
             stack.push_async_callback(redis.aclose)
-        embedder = OllamaEmbedder(
-            settings.ollama_base_url,
-            settings.embedding_model,
-            settings.embedding_dim,
-            cache=EmbeddingCache(redis),
-        )
+        embedder = embedder_for(settings, redis)
         stack.push_async_callback(embedder.close)
         tools = SupportTools(settings.orders_service_url, settings.refunds_service_url)
         stack.push_async_callback(tools.close)
@@ -146,6 +150,7 @@ async def open_context(settings: Settings) -> AsyncIterator[AppContext]:
         stack.push_async_callback(llm.close)
         store = Store(db)
         prompts = PromptRegistry()
+        flags = ReleaseFlags(db, FlagCache(redis) if redis is not None else None)
         runtime = Runtime(
             settings=settings,
             llm=llm,
@@ -155,6 +160,9 @@ async def open_context(settings: Settings) -> AsyncIterator[AppContext]:
             store=store,
             prompts=prompts,
             obs=obs,
+            # Every finished customer turn is offered to the shadow queue, which keeps it when
+            # the flag asks for that.
+            after_turn=ShadowQueue(db, flags).offer,
         )
         checkpointer = await stack.enter_async_context(
             AsyncPostgresSaver.from_conn_string(
@@ -163,11 +171,7 @@ async def open_context(settings: Settings) -> AsyncIterator[AppContext]:
         )
         startup_notes(settings)
         # Every variant must be able to run a turn before the first dialogue gets one.
-        releases = Releases(
-            Variants.load(),
-            ReleaseFlags(db, FlagCache(redis) if redis is not None else None),
-            runtime,
-        )
+        releases = Releases(Variants.load(), flags, runtime)
         log.info(
             "app.started",
             environment=settings.environment,

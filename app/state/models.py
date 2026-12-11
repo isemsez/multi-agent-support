@@ -169,7 +169,8 @@ class ShadowRun(Base):
     )
     conversation_id: Mapped[UUID] = _fk("conversations.id")
     turn_no: Mapped[int] = mapped_column(Integer)
-    primary: Mapped[dict[str, Any]] = mapped_column()
+    #: The live turn, and the replay of it: what each came to, on what variant.
+    live: Mapped[dict[str, Any]] = mapped_column()
     candidate: Mapped[dict[str, Any]] = mapped_column()
     diff: Mapped[dict[str, Any]] = mapped_column()
     created_at: Mapped[datetime] = _created()

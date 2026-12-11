@@ -51,6 +51,8 @@ EscalationReason = Literal[
 ]
 MessageKind = Literal["answer", "question", "fallback", "escalation", "receipt"]
 ActionType = Literal["create_refund", "cancel_order"]
+#: What a turn that ended on a question waits for: an answer of the customer, or an operator.
+Waiting = Literal["slot", "confirmation", "operator", "failure_choice"]
 #: How the knowledge answer is checked before the customer sees it.
 QaMode = Literal["strict", "stream"]
 Groundedness = Literal["supported", "partial", "unsupported"]
@@ -85,6 +87,10 @@ class Turn(BaseModel):
     unclear_streak: int = 0
     #: Names of the injection rules the text matched; logged, never shown.
     injection: list[str] = Field(default_factory=list)
+
+    def kept(self) -> Turn:
+        """The turn as it may be kept: what is stored of a message is what may be asked of again."""
+        return self.model_copy(update={"text": self.redacted_text})
 
 
 class HistoryMessage(BaseModel):
@@ -246,6 +252,56 @@ class TurnResult(BaseModel):
     kind: MessageKind = "answer"
     ticket_id: str | None = None
     citations: list[Citation] = Field(default_factory=list)
+
+
+class Read(BaseModel):
+    """A read-only call of a service during a turn, and what it answered.
+
+    A replay of the turn is answered from it, so that it sees the services as the live turn
+    saw them.
+    """
+
+    tool: str
+    args: dict[str, Any] = Field(default_factory=dict)
+    value: dict[str, Any] | None = None
+    error: dict[str, Any] | None = None
+
+
+class TurnInput(BaseModel):
+    """What went into the graph for a customer turn: enough to run the turn again."""
+
+    #: `new` opens a scenario, `slot` goes on in one that asked for a slot, `answer` answers
+    #: a question the scenario is paused on.
+    kind: Literal["new", "slot", "answer"]
+    session: Session
+    turn: Turn
+    #: The dialogue before a turn that opens a scenario.
+    history: list[HistoryMessage] = Field(default_factory=list)
+    #: What the paused node hears, for a turn that answers a question.
+    reply: dict[str, Any] = Field(default_factory=dict)
+    #: What the services answered the reads of the turn.
+    reads: list[Read] = Field(default_factory=list)
+
+
+class TurnFigures(BaseModel):
+    """What a turn came to, in names and figures: not a word of what was said."""
+
+    outcome: Outcome
+    intent: Intent | None = None
+    escalation_reason: EscalationReason | None = None
+    waiting: Waiting | None = None
+    latency_ms: int = 0
+    ttfb_ms: int | None = None
+    cost_usd: float = 0.0
+    llm_calls: int = 0
+
+
+class TurnDone(BaseModel):
+    """A customer turn that ran to its end: what went in, what came out, and on what release."""
+
+    input: TurnInput
+    release: Release
+    figures: TurnFigures
 
 
 class ConversationState(TypedDict, total=False):

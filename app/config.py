@@ -29,6 +29,9 @@ class Budget(BaseModel):
 
     max_cost_per_conversation_usd: float = 0.50
     max_cost_per_hour_usd: float = 5.00
+    #: Of the shadow worker, for its own hour. A replay spends on models as a turn does, and
+    #: writes no turn that the ceiling above could count.
+    max_shadow_cost_per_hour_usd: float = 5.00
 
 
 class Settings(BaseSettings):
@@ -51,6 +54,8 @@ class Settings(BaseSettings):
     # Where the server listens. Published on 127.0.0.1 on the host; 0.0.0.0 in a container.
     app_host: str = "127.0.0.1"
     app_port: int = 8000
+    # Where the shadow worker answers `/healthz` and `/metrics` (`python -m app.rollout.worker`).
+    shadow_port: int = 8003
 
     # Storage
     database_url: str = "postgresql+psycopg://support:support@localhost:5432/support_bot"

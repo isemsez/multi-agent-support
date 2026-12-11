@@ -31,6 +31,7 @@ from app.llm.types import LlmError
 from app.observability import mark
 from app.orchestrator import texts
 from app.orchestrator.events import CONFIRM_OPTIONS, FAILURE_OPTIONS
+from app.orchestrator.reads import note_read
 from app.orchestrator.runtime import Runtime
 from app.orchestrator.state import (
     Approval,
@@ -422,7 +423,9 @@ class Nodes:
         slots, scenario, session = state["slots"], state["scenario"], state["session"]
         outcome = await self._tool(
             "get_order",
-            lambda: self.rt.tools.get_order(slots.order_id or "", customer_id=session.user_id),
+            self.rt.tools.get_order,
+            order_id=slots.order_id or "",
+            customer_id=session.user_id,
         )
         if outcome.error is not None:
             return self._read_failed(state, outcome, scenario, slots)
@@ -442,12 +445,11 @@ class Nodes:
         slots, scenario, session = state["slots"], state["scenario"], state["session"]
         outcome = await self._tool(
             "check_eligibility",
-            lambda: self.rt.tools.check_eligibility(
-                slots.order_id or "",
-                customer_id=session.user_id,
-                reason=slots.reason,
-                amount=slots.amount,
-            ),
+            self.rt.tools.check_eligibility,
+            order_id=slots.order_id or "",
+            customer_id=session.user_id,
+            reason=slots.reason,
+            amount=slots.amount,
         )
         if outcome.error is not None:
             return self._read_failed(state, outcome, scenario, slots)
@@ -1057,11 +1059,16 @@ class Nodes:
 
         return emit
 
-    async def _tool[T](self, name: str, call: Callable[[], Awaitable[T]]) -> ToolOutcome[T]:
+    async def _tool[T](
+        self, name: str, call: Callable[..., Awaitable[T]], /, *args: Any, **kwargs: Any
+    ) -> ToolOutcome[T]:
         """A tool call: announced to the stream and remembered for the turn statistics.
 
         A service that answers "no" refused the request: on the trace that is not a failure.
         A call that did not work leaves its span as an error.
+
+        A read is called with its arguments by name here: what the service answered is kept
+        with them, for a replay of the turn.
         """
         writer = get_stream_writer()
         started = perf_counter()
@@ -1070,7 +1077,7 @@ class Nodes:
         try:
             with self.rt.obs.tool(name) as span:
                 try:
-                    value = await call()
+                    value = await call(*args, **kwargs)
                 except ToolError as error:
                     # On the span before it ends: nothing can be added to it afterwards.
                     mark(span, {"tool.error_code": error.code})
@@ -1079,6 +1086,7 @@ class Nodes:
                     answer = error
         except ToolError as error:
             answer = error
+        note_read(name, kwargs, value, answer)
         if answer is not None:
             latency = _ms(started)
             self.rt.obs.tool_finished(

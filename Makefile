@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install infra infra-down infra-reset obs obs-down migrate ingest pricing clients mocks app dev \
+.PHONY: help install infra infra-down infra-reset obs obs-down migrate ingest pricing clients mocks app shadow dev \
         test test-all lint format check eval replay clean
 
 # The three services of the observability overlay, and the whole project: base file and overlay.
@@ -18,7 +18,8 @@ help:
 	@echo "pricing     read the router's prices into config/pricing.yaml"
 	@echo "mocks       start the two mock services"
 	@echo "app         start the app on http://127.0.0.1:8000"
-	@echo "dev         infra check, mocks and app in one command"
+	@echo "shadow      start the shadow worker: live turns replayed on the candidate (port 8003)"
+	@echo "dev         infra check, mocks, app and shadow worker in one command"
 	@echo "test        unit tests; test-all adds integration, contract and e2e"
 	@echo "lint        ruff check and format check; check adds mypy"
 	@echo "eval        run the golden set on real models"
@@ -61,6 +62,9 @@ mocks:
 
 app:
 	uv run python -m app.server
+
+shadow:
+	uv run python -m app.rollout.worker
 
 dev:
 	uv run python scripts/dev.py

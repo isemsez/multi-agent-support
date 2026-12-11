@@ -156,7 +156,7 @@ async def test_shadow_run_links_to_its_queue_item(db: Database) -> None:
                 queue_id=item.id,
                 conversation_id=conversation.id,
                 turn_no=1,
-                primary={"intent": "faq"},
+                live={"intent": "faq"},
                 candidate={"intent": "other"},
                 diff={"intent": True},
             )
@@ -164,9 +164,10 @@ async def test_shadow_run_links_to_its_queue_item(db: Database) -> None:
         await session.commit()
 
     async with db.session() as session:
-        diff = (await session.execute(text("SELECT diff FROM shadow_runs"))).scalar_one()
+        # The name of the live side is no word of SQL: a query by hand needs no quotes.
+        row = (await session.execute(text("SELECT live, diff FROM shadow_runs"))).one()
 
-    assert diff == {"intent": True}
+    assert tuple(row) == ({"intent": "faq"}, {"intent": True})
 
 
 async def test_only_one_index_version_is_active_per_document(db: Database) -> None:

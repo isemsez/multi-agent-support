@@ -53,6 +53,10 @@ class Releases:
             name = STABLE
         return self._release(name, flags)
 
+    async def of_name(self, name: str) -> Release:
+        """The release of a variant as the flags have it now. The shadow runs the one it names."""
+        return self._release(name, await self.flags.all())
+
     async def set_flag(self, key: str, value: Mapping[str, Any], *, by: str) -> dict[str, Any]:
         """Change a flag. Refused when the flags as they would be could not run a turn."""
         current = await self.flags.all()

@@ -29,6 +29,9 @@ GUARDRAIL_STEPS = frozenset({"intake", "qa_gate"})
 class Observability:
     tracing: Tracing
     metrics: Metrics
+    #: False for a shadow replay. Its model calls are traced and paid for like any other, but
+    #: no turn and no tool call of it counts as one the service lived through.
+    live: bool = True
 
     def start(self) -> None:
         self.tracing.start()
@@ -113,21 +116,23 @@ class Observability:
         escalation_reason: str | None = None,
         cost_usd: float = 0.0,
     ) -> None:
-        self.metrics.turn(
-            intent=intent,
-            outcome=outcome,
-            variant=variant,
-            qa_mode=qa_mode,
-            latency_ms=latency_ms,
-            first_visible_ms=first_visible_ms,
-            escalation_reason=escalation_reason,
-            cost_usd=cost_usd,
-        )
+        if self.live:
+            self.metrics.turn(
+                intent=intent,
+                outcome=outcome,
+                variant=variant,
+                qa_mode=qa_mode,
+                latency_ms=latency_ms,
+                first_visible_ms=first_visible_ms,
+                escalation_reason=escalation_reason,
+                cost_usd=cost_usd,
+            )
 
     def tool_finished(
         self, name: str, *, ok: bool, error_code: str | None = None, refused: bool = False
     ) -> None:
-        self.metrics.tool(name, ok=ok, error_code=error_code, refused=refused)
+        if self.live:
+            self.metrics.tool(name, ok=ok, error_code=error_code, refused=refused)
 
     def shadow(self, dimension: str) -> None:
         self.metrics.shadow(dimension)

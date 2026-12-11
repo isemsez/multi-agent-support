@@ -10,6 +10,7 @@ from typing import Any
 from uuid import UUID
 
 import pytest
+from fastapi import FastAPI
 from langgraph.checkpoint.memory import InMemorySaver
 
 from app.config import Settings
@@ -97,6 +98,9 @@ class Harness:
     orchestrator: Orchestrator
     conversation: Conversation
     release: Release
+    #: The mock services the tools of the harness talk to, in process.
+    orders: FastAPI
+    refunds: FastAPI
     clock: list[datetime] = field(default_factory=lambda: [START])
     turns: list[list[Event]] = field(default_factory=list)
 
@@ -229,6 +233,8 @@ async def harness(db: Database, mock_apps: MockApps) -> AsyncIterator[Harness]:
         orchestrator=orchestrator,
         conversation=conversation,
         release=Release(),
+        orders=orders,
+        refunds=refunds,
         clock=clock,
     )
     await tools.close()
