@@ -52,14 +52,15 @@ AMOUNT = re.compile(r"(\d[\d\s]{0,10})\s*(?:руб(?:лей|ля|л\.?)?|₽|р\
 #: Asking how an order is doing, as distinct from asking how delivery works.
 ORDER_STATE = (
     r"где (мой |свой )?заказ|статус|когда (приедет|придёт|придет|прибудет|доставят|будет)"
-    r"|не приш|не прие|не высыла|не отправ|мои заказы"
+    r"|не приш|не прие|не высыла|не отправ|мои заказы|долго|ид[её]т заказ"
 )
 KEYWORDS: tuple[tuple[Intent, str], ...] = (
     # `верни` is the request itself — "верните", "верни" — where `вернут` only asks whether
     # they will.
     ("refund", r"возврат|верни|вернут|возвращ|деньги|денег|средств|refund"),
     ("cancel", r"отмен|передумал (покупать|заказывать)|не хочу (этот |этот заказ)|cancel"),
-    ("order_status", rf"{ORDER_STATE}|доставк|отследить|трек"),
+    # A customer asks to be told, not how: "отследите", "доставлен?", "когда получу".
+    ("order_status", rf"{ORDER_STATE}|доставк|отслед|трек|доставлен|доставили|получ"),
     (
         "faq",
         r"как\b|сколько|можно ли|какие|что делать|правил|политик|услови|срок|гарант|оплат|платеж"
@@ -72,7 +73,8 @@ KEYWORD_CONFIDENCE = 0.55
 
 # A question about how things work is a question to the knowledge base, whatever it names.
 QUESTION = re.compile(
-    r"^\W*(а |а, )?(как|какие|какой|какая|сколько|можно ли|в течение|при каких|что делать)\b",
+    r"^\W*(а |а, )?(как|какие|какой|какая|сколько|почему|можно ли|в течение|при каких"
+    r"|что делать)\b",
     re.IGNORECASE,
 )
 

@@ -211,6 +211,13 @@ def test_an_amount_needs_a_currency(text: str, amount: float | None) -> None:
         ("Где мой заказ?", "order_status"),
         ("Когда приедет заказ?", "order_status"),
         ("Заказ до сих пор не пришёл", "order_status"),
+        # The ways customers put the same question, found by made-up traffic: a request to be
+        # told, a state named, a "why" about a named order — and a "why" about delivery.
+        ("Отследите заказ ORD-1005, пожалуйста", "order_status"),
+        ("Заказ ORD-1002 уже доставлен?", "order_status"),
+        ("Когда я получу заказ ORD-1003?", "order_status"),
+        ("Почему так долго идёт заказ ORD-1001?", "order_status"),
+        ("Почему доставка такая долгая?", "faq"),
         # A question about a named order is about the order, whatever question word it starts with.
         ("Какой статус у заказа ORD-1005?", "order_status"),
         ("Когда придёт заказ ORD-1002?", "order_status"),
