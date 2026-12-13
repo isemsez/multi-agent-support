@@ -89,11 +89,30 @@ def test_figures_say_what_they_rest_on() -> None:
         "per_turn_usd": 0.01,
         "per_resolved_usd": 0.02,
         "llm_calls": 0,
+        "cached_calls": 0,
     }
     whole = figures["latency"]["turn_ms"]
     assert (whole["of"], whole["p50"], whole["p95"], whole["max"]) == (6, 100, 100, 100)
     assert figures["latency"]["by_intent"]["refund"]["of"] == 2
     assert figures["latency"]["first_visible_ms"]["p50"] == 50
+    assert (figures["latency"]["replayed"], figures["latency"]["turns"]) == (0, 6)
+
+
+def test_a_turn_the_cache_answered_is_left_out_of_the_latency_and_counted() -> None:
+    """The replay cache answers in no time: a turn it answered would flatter the latency."""
+    results = six()
+    results[0].turns[0].cached_calls = 2
+    results[5].turns[0].cached_calls = 1
+
+    figures = summarise(results)
+
+    latency = figures["latency"]
+    assert (latency["turn_ms"]["of"], latency["first_visible_ms"]["of"]) == (4, 4)
+    # Both turns to the knowledge base were answered from the cache: nothing is left to time.
+    assert latency["by_intent"]["faq"] == {"of": 0}
+    assert (latency["replayed"], latency["turns"]) == (2, 6)
+    # What they cost when they were recorded is still what they cost.
+    assert (figures["cost"]["total_usd"], figures["cost"]["cached_calls"]) == (0.06, 3)
 
 
 def test_nothing_asked_is_nothing_claimed() -> None:
@@ -101,6 +120,7 @@ def test_nothing_asked_is_nothing_claimed() -> None:
     assert figures["cases"] == share(0, 0)
     assert figures["by_family"] == {} and figures["checks"] == {}
     assert figures["latency"]["turn_ms"] == {"of": 0}
+    assert (figures["latency"]["replayed"], figures["latency"]["turns"]) == (0, 0)
     assert figures["cost"]["per_resolved_usd"] is None
     assert figures["judged"]["answers"] == 0
 

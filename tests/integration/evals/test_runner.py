@@ -12,6 +12,8 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import Settings
+from app.llm.cache import CachedLlm
+from app.llm.fake import FakeLlm
 from app.llm.types import ChatMessage, LlmError, LlmUnavailableError, ModelSpec
 from app.rag.embeddings import FakeEmbedder
 from app.state.db import Database
@@ -228,3 +230,70 @@ async def test_a_run_that_is_asked_for_twice_under_one_name_is_refused_the_secon
 
     assert await main(argv, injected=given) == 0
     assert await main(argv, injected=given) == 2
+
+
+async def test_a_run_that_read_the_replay_cache_leaves_those_turns_out_of_the_latency(
+    db: Database, test_db_url: str, in_process: InProcessServices, tmp_path: Path
+) -> None:
+    """A replayed call takes no time. Left in, the run that reads the cache would look faster
+    than the model is; so it says what it read, and counts the latency over the rest."""
+    model = (
+        FakeLlm()
+        .decides("router", {"intent": "faq", "confidence": 0.95})
+        .says("answer", "Курьером — 299 рублей [1].")
+        .decides("groundedness", {"verdict": "supported", "unsupported": []})
+    )
+
+    def given() -> Injected:
+        return Injected(
+            llm=CachedLlm(model, tmp_path / "cache"),
+            embedder=FakeEmbedder(),
+            services=in_process,
+            transport=ServiceRouter(in_process.orders, in_process.refunds, []),
+            database_url=test_db_url,
+            directory=tmp_path,
+        )
+
+    argv = ["--case", "faq-delivery-cost-001", "--no-judge"]
+    assert await main([*argv, "--name", "live"], injected=given()) == 0
+    assert await main([*argv, "--name", "again"], injected=given()) == 0
+
+    live, again = read(tmp_path, "live"), read(tmp_path, "again")
+    assert live["figures"]["cases"]["passed"] == 1
+    assert live["figures"]["latency"]["replayed"] == 0
+    assert "Из кэша повторов" not in _report(tmp_path, "live")
+    # The same dialogue, the same answer — read back, in no time: nothing is left to time.
+    assert again["figures"]["latency"]["turn_ms"] == {"of": 0}
+    assert "**Из кэша повторов отвечено 1 ход из 1.**" in _report(tmp_path, "again")
+    # And the answer itself is the one that was recorded.
+    assert again["results"][0]["turns"][0]["said"] == live["results"][0]["turns"][0]["said"]
+
+
+async def test_a_run_can_be_told_to_ask_the_model_for_everything(
+    db: Database, test_db_url: str, in_process: InProcessServices
+) -> None:
+    """`--no-cache`: a run that is to measure the latency of the model reads nothing recorded."""
+    settings = Settings(_env_file=None, environment="test", llm_api_key="of-the-test")
+    runner = Runner(
+        settings,
+        arms(settings)["stable"],
+        embedder=FakeEmbedder(),
+        services=in_process,
+        transport=ServiceRouter(in_process.orders, in_process.refunds, []),
+        database_url=test_db_url,
+    )
+
+    await runner.open()
+    try:
+        assert runner.llm is not None and runner.llm.reads_cache is True
+    finally:
+        await runner.close()
+    await runner.open(cache=False)
+    try:
+        assert runner.llm is not None and runner.llm.reads_cache is False
+    finally:
+        await runner.close()
+
+
+def _report(home: Path, name: str) -> str:
+    return (home / name / "report.md").read_text(encoding="utf-8")

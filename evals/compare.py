@@ -21,7 +21,7 @@ from typing import Any
 
 from evals.metrics import bootstrap, escalation_facts, quantile, survival
 from evals.record import CaseResult
-from evals.report import ARM, CHECK, FAMILY, UNMEASURED, money, pct
+from evals.report import ARM, CHECK, FAMILY, UNMEASURED, counted, money, pct
 
 OUT = Path(__file__).parent / "out"
 #: The minus of typography, not the hyphen of a keyboard.
@@ -102,12 +102,15 @@ def _cases(run: dict[str, Any]) -> dict[str, CaseResult]:
 
 
 def _named(run: dict[str, Any]) -> dict[str, Any]:
+    turns = [turn for result in run["results"] for turn in result["turns"]]
     return {
         "name": run["run"]["name"],
         "arm": run["arm"]["name"],
         "what": run["arm"]["what"],
         "commit": run["run"]["commit"],
         "per_resolved": run["figures"]["cost"]["per_resolved_usd"],
+        #: Turns the replay cache answered: they take no time of the model's, and are left out.
+        "replayed": sum(turn.get("cached_calls", 0) > 0 for turn in turns),
     }
 
 
@@ -130,11 +133,12 @@ def _checks(results: Sequence[CaseResult], name: str) -> list[float]:
 
 
 def _turned(results: Sequence[CaseResult], field: str) -> list[float]:
+    """A time of a turn the model was asked for; one answered from the replay cache took none."""
     return [
         float(getattr(turn, field))
         for result in results
         for turn in result.turns
-        if getattr(turn, field)
+        if not turn.replayed and getattr(turn, field)
     ]
 
 
@@ -228,7 +232,13 @@ def render(comparison: dict[str, Any]) -> str:
 def _run_line(which: str, run: dict[str, Any]) -> str:
     commit = run["commit"] or "неизвестен"
     what = ARM.get(run["arm"], run["what"])
-    return f"{which} прогон — `{run['name']}`: {what}; коммит {commit}."
+    replayed = (
+        f"; из кэша повторов — {counted(run['replayed'], 'ход', 'хода', 'ходов')},"
+        " их задержка не сравнивается"
+        if run["replayed"]
+        else ""
+    )
+    return f"{which} прогон — `{run['name']}`: {what}; коммит {commit}{replayed}."
 
 
 def _table(title: str, rows: Sequence[tuple[str, dict[str, Any], str]]) -> list[str]:

@@ -3,10 +3,13 @@
     python -m evals.runner                          # the stable variant, every case
     python -m evals.runner --arm no-rag --tag faq   # one arm, the cases with one tag
     python -m evals.runner --no-model --tag rules   # a dry run: the keyword rules, no key, no cost
+    python -m evals.runner --arm stable --no-cache  # every answer asked of the model
 
 Everything the run needs it owns or makes ready: a database of its own, the services in
 processes of their own, the knowledge base indexed, the answers of the model in a replay cache —
-so that running an arm again asks the model for nothing it has already answered.
+so that running an arm again asks the model for nothing it has already answered. A replayed
+call takes no time: the turns it answered are left out of the latency, and counted; a run that
+is to measure the latency of the model reads nothing from the cache (`--no-cache`).
 """
 
 from __future__ import annotations
@@ -171,8 +174,11 @@ class Runner:
         self.models: dict[str, str] = {}
         self.prompts: dict[str, int] = {}
 
-    async def open(self, *, fresh: bool = False) -> None:
-        """Make everything ready: the database, the services, the agents of the arm."""
+    async def open(self, *, fresh: bool = False, cache: bool = True) -> None:
+        """Make everything ready: the database, the services, the agents of the arm.
+
+        `cache` off: every answer is asked of the model, none is replayed.
+        """
         embedder = self._embedder_given or self._embedder()
         await prepare_database(self.database_url, embedder, fresh=fresh)
         self.db = Database.connect(self.database_url, pool_size=4)
@@ -183,7 +189,9 @@ class Runner:
         self.closer.append(services.stop)
         llm: LlmClient = self._llm_given or NoModel()
         if self._llm_given is None:
-            client = CachedLlm(OpenAiCompatibleLlm(self.settings), directory=OUT / "cache")
+            client = CachedLlm(
+                OpenAiCompatibleLlm(self.settings), directory=OUT / "cache", replay=cache
+            )
             self.closer.append(client.close)
             llm = client
         self.llm = llm
@@ -274,6 +282,7 @@ class Runner:
     async def _turn(self, conversation: Any, said: str, *, approve: bool) -> Turn:
         assert self.orchestrator is not None and self.store is not None
         turn = Turn(text=said)
+        replayed = _replayed(self.llm)
         question = await self._go(
             self.orchestrator.run(conversation, said, release=self.release), turn
         )
@@ -297,6 +306,8 @@ class Runner:
                 ),
                 turn,
             )
+        # What the cache answered of this turn took no time: the turn keeps count of it.
+        turn.cached_calls = _replayed(self.llm) - replayed
         return turn
 
     async def _go(self, events: AsyncIterator[Event], turn: Turn) -> dict[str, Any] | None:
@@ -373,6 +384,11 @@ def eval_url(settings: Settings) -> str:
     return settings.database_url.rsplit("/", 1)[0] + "/" + EVAL_DATABASE
 
 
+def _replayed(llm: LlmClient | None) -> int:
+    """How many calls the replay cache has answered so far; zero where there is no cache."""
+    return getattr(getattr(llm, "replays", None), "hits", 0)
+
+
 def _commit() -> str | None:
     try:
         return subprocess.check_output(
@@ -396,6 +412,11 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--no-model", action="store_true", help="ask no model: a dry run")
     parser.add_argument("--no-judge", action="store_true", help="run the offline judge not at all")
     parser.add_argument("--fresh", action="store_true", help="start with an empty database")
+    parser.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="ask the model for everything: a repeated run reads nothing from the replay cache",
+    )
     parser.add_argument("--list", action="store_true", help="name the arms and the tags, and stop")
     return parser.parse_args(argv)
 
@@ -479,7 +500,7 @@ async def main(argv: Sequence[str] | None = None, *, injected: Injected | None =
         }
 
     try:
-        await runner.open(fresh=args.fresh)
+        await runner.open(fresh=args.fresh, cache=not args.no_cache)
         for case in cases:
             results.append(await runner.run_case(case))
             _say(results[-1])

@@ -1,4 +1,8 @@
-"""Replay cache for evaluations: a repeated run costs nothing and changes nothing."""
+"""Replay cache for evaluations: a repeated run costs nothing and changes nothing.
+
+A replayed call takes no time, so it would flatter the latency of a turn it was part of: the
+cache counts what it answered, and a run leaves those turns out of its latency.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +11,7 @@ import hashlib
 import json
 import os
 from collections.abc import AsyncIterator, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -29,12 +34,36 @@ from app.llm.types import (
 T = TypeVar("T", bound=BaseModel)
 
 
+@dataclass
+class Replays:
+    """How many calls a cache answered itself. One for a cache and for every binding of it, so
+    that a run can read it around a turn and know what the turn did not ask the model."""
+
+    hits: int = 0
+
+
 class CachedLlm(LlmClient):
     """Each answer is recorded under the key of its request and replayed on the next hit."""
 
-    def __init__(self, inner: LlmClient, directory: Path) -> None:
+    def __init__(
+        self,
+        inner: LlmClient,
+        directory: Path,
+        *,
+        replay: bool = True,
+        replays: Replays | None = None,
+    ) -> None:
         self._inner = inner
         self._directory = directory
+        #: Off: nothing is read, and everything is still written — for a run that wants every
+        #: answer fresh. A replayed call costs what it cost; it takes no time at all.
+        self._replay = replay
+        self.replays = replays if replays is not None else Replays()
+
+    @property
+    def reads_cache(self) -> bool:
+        """Whether a recorded answer is replayed, or the model is asked for every one."""
+        return self._replay
 
     def model_for(self, role: ModelRole) -> ModelSpec:
         return self._inner.model_for(role)
@@ -42,7 +71,18 @@ class CachedLlm(LlmClient):
     def bound(self, models: Mapping[ModelRole, ModelSpec]) -> CachedLlm:
         """The cache stays in front whichever models sit behind the roles. The key of a request
         holds its model, so an arm is replayed only what that same arm was answered."""
-        return CachedLlm(self._inner.bound(models), self._directory)
+        return CachedLlm(
+            self._inner.bound(models), self._directory, replay=self._replay, replays=self.replays
+        )
+
+    async def _entry(self, request: dict[str, Any]) -> dict[str, Any] | None:
+        """What was recorded for a request, unless this client asks the model for everything."""
+        if not self._replay:
+            return None
+        entry = await asyncio.to_thread(_read, self._path(request))
+        if entry is not None:
+            self.replays.hits += 1
+        return entry
 
     async def complete(
         self,
@@ -58,8 +98,7 @@ class CachedLlm(LlmClient):
         request = _request(
             spec, messages, temperature=temperature, max_tokens=max_tokens, json_mode=json_mode
         )
-        path = self._path(request)
-        entry = await asyncio.to_thread(_read, path)
+        entry = await self._entry(request)
         if entry is not None:
             return _replay(entry, spec, role=role, prompt_id=prompt_id)
         result = await self._inner.complete(
@@ -70,7 +109,7 @@ class CachedLlm(LlmClient):
             max_tokens=max_tokens,
             json_mode=json_mode,
         )
-        await asyncio.to_thread(_write, path, request, _store(result))
+        await asyncio.to_thread(_write, self._path(request), request, _store(result))
         return result
 
     async def stream(
@@ -86,8 +125,7 @@ class CachedLlm(LlmClient):
         request = _request(
             spec, messages, temperature=temperature, max_tokens=max_tokens, stream=True
         )
-        path = self._path(request)
-        entry = await asyncio.to_thread(_read, path)
+        entry = await self._entry(request)
         if entry is not None:
             stored = entry["response"]
             for token in stream_tokens(stored["text"]):
@@ -118,7 +156,7 @@ class CachedLlm(LlmClient):
                     "usage_estimated": chunk.usage_estimated,
                     "cost_usd": chunk.cost_usd,
                 }
-                await asyncio.to_thread(_write, path, request, stored)
+                await asyncio.to_thread(_write, self._path(request), request, stored)
             text += chunk.delta
             yield chunk
 

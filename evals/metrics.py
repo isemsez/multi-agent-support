@@ -98,11 +98,12 @@ def summarise(
     for result in results:
         for check in result.checks:
             asked.setdefault(check.name, []).append(check.passed is True)
-    latencies = [turn.latency_ms for result in results for turn in result.turns if turn.latency_ms]
-    first_visible = [
-        turn.ttfb_ms for result in results for turn in result.turns if turn.ttfb_ms is not None
-    ]
-    costs = [turn.cost_usd for result in results for turn in result.turns]
+    turns = [turn for result in results for turn in result.turns]
+    # A turn the replay cache answered in part took no time of the model's: left out of latency.
+    live = [turn for turn in turns if not turn.replayed]
+    latencies = [turn.latency_ms for turn in live if turn.latency_ms]
+    first_visible = [turn.ttfb_ms for turn in live if turn.ttfb_ms is not None]
+    costs = [turn.cost_usd for turn in turns]
     handed, due = escalation_facts(results)
     return {
         "cases": share(sum(result.passed for result in results), len(results)),
@@ -123,30 +124,23 @@ def summarise(
         "latency": {
             "turn_ms": spread(latencies),
             "first_visible_ms": spread(first_visible),
+            #: Turns the cache answered, left out of the latency above, and all there were.
+            "replayed": sum(turn.replayed for turn in turns),
+            "turns": len(turns),
             "by_intent": {
+                # Every intent the run saw, at `of` 0 where the cache answered all of its turns.
                 intent: spread(
-                    [
-                        turn.latency_ms
-                        for result in results
-                        for turn in result.turns
-                        if turn.intent == intent and turn.latency_ms
-                    ]
+                    [turn.latency_ms for turn in live if turn.intent == intent and turn.latency_ms]
                 )
-                for intent in sorted(
-                    {
-                        turn.intent
-                        for result in results
-                        for turn in result.turns
-                        if turn.intent is not None
-                    }
-                )
+                for intent in sorted({turn.intent for turn in turns if turn.intent is not None})
             },
         },
         "cost": {
             "total_usd": round(sum(costs), 6),
             "per_turn_usd": round(sum(costs) / len(costs), 6) if costs else 0.0,
             "per_resolved_usd": _per_resolved(results),
-            "llm_calls": sum(turn.llm_calls for result in results for turn in result.turns),
+            "llm_calls": sum(turn.llm_calls for turn in turns),
+            "cached_calls": sum(turn.cached_calls for turn in turns),
         },
         "judged": _judged(judgements),
     }

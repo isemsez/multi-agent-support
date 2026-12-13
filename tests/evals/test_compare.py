@@ -13,7 +13,7 @@ from app.orchestrator.state import Release
 from evals import compare, review
 from evals.metrics import summarise
 from evals.record import CaseResult, Judgement
-from evals.report import pct, report
+from evals.report import counted, pct, report
 from tests.evals.helpers import done, judged, six
 
 NB = "\u00a0"
@@ -113,6 +113,30 @@ def test_the_comparison_is_written_to_be_read() -> None:
     assert "| Обоснованность ответов | — | — | — | — | — |" in text
 
 
+def test_turns_the_cache_answered_are_left_out_of_the_latency_and_said() -> None:
+    """The cache answers in no time: left in, it would make a run look faster than its model."""
+    replayed = six()
+    for result in replayed[:5]:
+        result.turns[0].cached_calls = 1
+    replayed[5].turns[0].latency_ms = 900
+    replayed[5].turns[0].ttfb_ms = 900
+
+    compared = compare.compare(run("first", "stable", replayed), run("second", "no-rag", six()))
+    text = compare.render(compared)
+
+    turn = compared["latency"]["turn_ms"]
+    assert (turn["first_of"], turn["first"], turn["second_of"]) == (1, 900.0, 6)
+    assert (
+        "Первый прогон — `first`: стабильный вариант — как он обслуживается; коммит abc1234"
+        "; из кэша повторов — 5 ходов, их задержка не сравнивается." in text
+    )
+    # The second run asked the model for everything: nothing is said of the cache of it.
+    assert (
+        "Второй прогон — `second`: закрытая книга: без базы знаний, модель отвечает из себя; "
+        "коммит abc1234." in text
+    )
+
+
 def test_what_the_judge_said_is_compared_over_the_answers_both_judged() -> None:
     mine = [
         judged("faq-a", groundedness="supported", helpfulness=5),
@@ -172,6 +196,35 @@ def test_a_share_is_written_as_it_is_and_never_as_more_than_it_is() -> None:
     assert (pct(1.0), pct(0), pct(0.87)) == (f"100{NB}%", f"0{NB}%", f"87{NB}%")
     # Rounded, the first would claim everything and the last nothing.
     assert (pct(0.996), pct(0.994), pct(0.004)) == (f"99.6{NB}%", f"99{NB}%", f"0.4{NB}%")
+
+
+def test_a_number_comes_with_its_noun_as_russian_counts() -> None:
+    forms = ("ход", "хода", "ходов")
+    assert [counted(number, *forms) for number in (1, 2, 5, 11, 21, 22, 25)] == [
+        "1 ход",
+        "2 хода",
+        "5 ходов",
+        "11 ходов",
+        "21 ход",
+        "22 хода",
+        "25 ходов",
+    ]
+
+
+def test_a_report_says_how_many_turns_the_cache_answered() -> None:
+    """Before the figures, not under them: a latency is read over what is left of the turns."""
+    replayed = six()
+    replayed[0].turns[0].cached_calls = 1
+
+    text = report(run("again", "stable", replayed))
+
+    assert (
+        "**Из кэша повторов отвечено 1 ход из 6.** Кэш отвечает мгновенно, поэтому эти ходы в "
+        "задержке не считаются; прогон с `--no-cache` спрашивает модель обо всём.\n\n"
+        "| Что | n | p50 | p95 | максимум |\n|---|---|---|---|---|\n| Ход целиком | 5 |" in text
+    )
+    assert "из кэша повторов — 1." in text
+    assert "Из кэша повторов" not in report(run("live", "stable", six()))
 
 
 def test_the_report_says_what_was_reached_what_was_not_and_what_was_not_measured() -> None:

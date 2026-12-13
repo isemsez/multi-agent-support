@@ -106,6 +106,17 @@ def interval(figure: dict[str, Any]) -> str:
     return f"{pct(low)}–{pct(high)}"
 
 
+def counted(number: int, one: str, few: str, many: str) -> str:
+    """A number with its noun, as Russian counts: `1 ход`, `2 хода`, `5 ходов`, `21 ход`."""
+    if number % 10 == 1 and number % 100 != 11:
+        form = one
+    elif 2 <= number % 10 <= 4 and not 12 <= number % 100 <= 14:
+        form = few
+    else:
+        form = many
+    return f"{number} {form}"
+
+
 def span(figure: dict[str, Any], key: str) -> str:
     """A number of a spread, in milliseconds with the digits grouped; `—` where there is none."""
     value = figure.get(key)
@@ -309,6 +320,16 @@ def _latency(figures: dict[str, Any], mode: str) -> list[str]:
             else "клиент видит ответ после проверки судьёй."
         ),
         "",
+    ]
+    if latency.get("replayed"):
+        turns = counted(latency["replayed"], "ход", "хода", "ходов")
+        out += [
+            f"**Из кэша повторов отвечено {turns} из {latency['turns']}.** Кэш отвечает мгновенно,"
+            " поэтому эти ходы в задержке не считаются; прогон с `--no-cache` спрашивает модель"
+            " обо всём.",
+            "",
+        ]
+    out += [
         "| Что | n | p50 | p95 | максимум |",
         "|---|---|---|---|---|",
         f"| Ход целиком | {whole.get('of', 0)} | {span(whole, 'p50')} | {span(whole, 'p95')} |"
@@ -330,10 +351,13 @@ def _latency(figures: dict[str, Any], mode: str) -> list[str]:
 def _cost(figures: dict[str, Any], about: dict[str, Any]) -> list[str]:
     cost = figures["cost"]
     judge = (about.get("judge") or {}).get("cost_usd")
+    cached = cost.get("cached_calls", 0)
     out = [
         "## Цена",
         "",
-        f"- Всего: **{money(cost['total_usd'])}**; вызовов модели: {cost['llm_calls']}.",
+        f"- Всего: **{money(cost['total_usd'])}**; вызовов модели: {cost['llm_calls']}"
+        + (f", из кэша повторов — {cached}" if cached else "")
+        + ".",
         f"- На ход: {money(cost['per_turn_usd'])}; на решённый диалог: "
         f"{money(cost['per_resolved_usd'])}.",
     ]

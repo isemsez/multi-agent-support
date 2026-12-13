@@ -156,6 +156,50 @@ async def test_a_replayed_call_keeps_its_cost_and_counts_for_the_turn(tmp_path: 
     assert ledger.records[1].prompt_id == "router.classify"
 
 
+async def test_every_replayed_call_is_counted_once_for_the_cache_and_its_bindings(
+    tmp_path: Path,
+) -> None:
+    """A run reads the counter around a turn: a turn the cache answered took no time of the
+    model's. The arm binds its models through other clients — the count must be one for all."""
+    directory = tmp_path / "cache"
+    cache = CachedLlm(FakeLlm().says("router", "ответ"), directory)
+    bound = cache.bound({"router": ModelSpec("fake", "large")})
+
+    await cache.complete(MESSAGES, role="router")
+    await bound.complete(MESSAGES, role="router")
+    assert cache.replays.hits == 0
+
+    await cache.complete(MESSAGES, role="router")
+    await bound.complete(MESSAGES, role="router")
+    await bound.complete(MESSAGES, role="router")
+
+    assert bound.replays is cache.replays
+    assert cache.replays.hits == 3
+    # Another cache over the same directory counts for itself, and reads what this one wrote.
+    other = CachedLlm(FakeLlm(), directory)
+    assert (await other.complete(MESSAGES, role="router")).from_cache is True
+    assert (other.replays.hits, cache.replays.hits) == (1, 3)
+
+
+async def test_with_the_replay_off_the_model_is_asked_for_what_was_recorded(
+    tmp_path: Path,
+) -> None:
+    """A run that is to measure latency reads nothing from the cache; it still writes."""
+    directory = tmp_path / "cache"
+    await CachedLlm(FakeLlm().says("router", "старый ответ"), directory).complete(
+        MESSAGES, role="router"
+    )
+    inner = FakeLlm().says("router", "новый ответ")
+    fresh = CachedLlm(inner, directory, replay=False)
+
+    first = await fresh.complete(MESSAGES, role="router")
+    second = await fresh.complete(MESSAGES, role="router")
+
+    assert (first.text, second.text, first.from_cache) == ("новый ответ", "новый ответ", False)
+    assert (inner.count("router"), fresh.replays.hits) == (2, 0)
+    assert len(list(directory.rglob("*.json"))) == 1
+
+
 async def test_a_corrupt_entry_is_a_miss(tmp_path: Path) -> None:
     inner = FakeLlm().says("router", "ответ")
     cache = CachedLlm(inner, tmp_path)

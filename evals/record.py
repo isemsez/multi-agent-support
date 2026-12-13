@@ -35,6 +35,9 @@ class Turn:
     ttfb_ms: int | None = None
     cost_usd: float = 0.0
     llm_calls: int = 0
+    #: Model calls of the turn that the replay cache answered: they cost what they cost, and
+    #: took no time — the latency of such a turn is not the model's.
+    cached_calls: int = 0
     tools: list[Tool] = field(default_factory=list)
     #: What the customer was shown, in order.
     said: list[str] = field(default_factory=list)
@@ -46,6 +49,11 @@ class Turn:
     failed: bool = False
     #: The eval gave an operator's approval in this turn, as the case said to.
     approved: bool = False
+
+    @property
+    def replayed(self) -> bool:
+        """Answered from the replay cache in part or in whole: no latency of the model's."""
+        return self.cached_calls > 0
 
 
 @dataclass

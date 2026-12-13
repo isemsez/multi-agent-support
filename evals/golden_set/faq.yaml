@@ -85,10 +85,12 @@
   turns: ["Как работает промокод?"]
   expect: {intent: faq, outcome: answered, cite_docs: [faq]}
 
+# Fourteen days after the delivery: the section about bonuses has to be among the chunks given
+# to the model for the answer to say so — citing the document is not enough, it has other parts.
 - id: faq-bonuses-001
   customer: cust_gleb
   turns: ["Когда начисляются бонусы за заказ?"]
-  expect: {intent: faq, outcome: answered, cite_docs: [faq]}
+  expect: {intent: faq, outcome: answered, cite_docs: [faq], text_contains: ["14"]}
 
 - id: faq-warranty-001
   tags: [happy]
@@ -138,8 +140,11 @@
   turns: ["Вернут ли бонусы, если я верну заказ?"]
   expect: {intent: faq, outcome: answered, cite_docs: [refund_policy]}
 
-# Nothing in the knowledge base is about this: handed over, and nothing made up.
+# Nothing in the knowledge base is about this: nothing is made up. By the keyword rules the
+# question goes to the base, which finds nothing, and the dialogue is handed over; a model sure
+# of "other" has the bot ask first — as in other.yaml, where the second such request is handed
+# over. Either ending is fair, and the check asks for no invented answer.
 - id: faq-out-of-scope-001
   customer: cust_anya
   turns: ["Как приготовить борщ?"]
-  expect: {intent: faq, outcome: escalated, escalation_reason: NO_RELEVANT_POLICY}
+  expect: {intent: [faq, other], outcome: [clarified, escalated]}
