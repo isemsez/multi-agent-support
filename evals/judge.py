@@ -1,10 +1,11 @@
-"""The offline judge: what a model says of the answers of a run, against the documents behind them.
+"""The offline judge: what a model says of the answers of a run, against what the model was given.
 
 The check inside a turn asks whether an answer follows from the chunks that were found for it.
-This one asks more, and asks it the same way of every arm: does the answer follow from the
-documents the golden set names — all of them, not only what the search happened to find — and
-does it help the customer. The closed book is judged against the same documents; that is how
-its inventions are counted.
+This one asks the same of every arm, and asks it of the whole answer: does every claim of it
+follow from what the search handed the model for that question, and does it help the customer.
+Whether the answer rested on the documents the case names is asked without a model, by the
+check of citations. The closed book is handed nothing: it is read against the documents the case
+names, and what it says that they do not carry is its invention.
 
 The two questions are asked apart from each other, so that finding an invention does not by
 itself lower the score for usefulness. The versions of both prompts are written into the report.
@@ -13,7 +14,7 @@ itself lower the score for usefulness. The versions of both prompts are written 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import Literal
 
@@ -35,6 +36,10 @@ JUDGE: ModelRole = "judge"
 AWAY = "judge unavailable"
 #: How many answers the judge reads at once.
 AT_ONCE = 4
+
+#: What the search handed the model for one question, as a prompt shows chunks; `None` where
+#: the arm asked no base at all.
+Context = Callable[[CaseResult, Turn], Awaitable[Sequence[dict[str, str]] | None]]
 
 
 class Grounded(BaseModel):
@@ -84,20 +89,30 @@ async def reference(db: Database, doc_ids: Sequence[str]) -> list[dict[str, str]
     )
     async with db.session() as session:
         chunks = (await session.scalars(query)).all()
-    return [
-        {
-            "heading": " / ".join(chunk.heading_path[-1:]) or chunk.doc_id,
-            "source": chunk.doc_id,
-            "content": chunk.content,
-        }
-        for chunk in chunks
-    ]
+    return [piece(chunk.doc_id, chunk.heading_path, chunk.content) for chunk in chunks]
+
+
+def piece(doc_id: str, heading_path: Sequence[str], content: str) -> dict[str, str]:
+    """A chunk as a prompt shows it: with a heading and a named source."""
+    return {
+        "heading": " / ".join(heading_path[-1:]) or doc_id,
+        "source": doc_id,
+        "content": content,
+    }
 
 
 async def judge_answers(
-    results: Sequence[CaseResult], llm: LlmClient, db: Database
+    results: Sequence[CaseResult],
+    llm: LlmClient,
+    db: Database,
+    *,
+    context: Context | None = None,
 ) -> tuple[list[Judgement], float]:
-    """Judge every knowledge answer of the run: the judgements, and what asking the judge cost."""
+    """Judge every knowledge answer of the run: the judgements, and what asking the judge cost.
+
+    `context` tells, for an answer, what the search handed the model for its question. Without
+    it — or where it answers `None` — the answer is read against the documents the case names.
+    """
     prompts = PromptRegistry(PROMPTS)
     wanted = [
         (result, index, turn)
@@ -109,7 +124,10 @@ async def judge_answers(
     gate = asyncio.Semaphore(AT_ONCE)
     with call_budget(2 * len(wanted)) as ledger:
         judged = await asyncio.gather(
-            *(_one(result, index, turn, llm, db, prompts, gate) for result, index, turn in wanted)
+            *(
+                _one(result, index, turn, llm, db, prompts, gate, context)
+                for result, index, turn in wanted
+            )
         )
     return list(judged), round(ledger.cost_usd, 6)
 
@@ -122,17 +140,24 @@ async def _one(
     db: Database,
     prompts: PromptRegistry,
     gate: asyncio.Semaphore,
+    context: Context | None = None,
 ) -> Judgement:
     answer = shown(turn)
     judgement = Judgement(case_id=result.id, turn=index, question=turn.text, answer=answer)
     async with gate:
-        documents = documents_of(result)
-        if documents:
+        given = await context(result, turn) if context is not None else None
+        if given is not None:
+            # What the model was shown: a claim that follows from it is grounded, whichever
+            # section of the base it comes from — the check of citations says which documents
+            # the answer had to rest on.
+            chunks: list[dict[str, str]] = list(given)
+        else:
+            # The closed book: handed nothing, and read against the documents the case names.
+            documents = documents_of(result)
+            chunks = await reference(db, documents) if documents else []
+        if chunks:
             prompt = prompts.render(
-                "eval.groundedness",
-                text=turn.text,
-                answer=answer,
-                chunks=await reference(db, documents),
+                "eval.groundedness", text=turn.text, answer=answer, chunks=chunks
             )
             try:
                 grounded = await llm.structured(

@@ -4,6 +4,7 @@
     python -m evals.runner --arm no-rag --tag faq   # one arm, the cases with one tag
     python -m evals.runner --no-model --tag rules   # a dry run: the keyword rules, no key, no cost
     python -m evals.runner --arm stable --no-cache  # every answer asked of the model
+    python -m evals.runner --judge-again stable-2   # the judge alone, of a run's recorded answers
 
 Everything the run needs it owns or makes ready: a database of its own, the services in
 processes of their own, the knowledge base indexed, the answers of the model in a replay cache —
@@ -20,11 +21,11 @@ import json
 import subprocess
 import sys
 import time
-from collections.abc import AsyncIterator, Callable, Sequence
-from dataclasses import asdict, dataclass
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal, Self
+from typing import Any, Literal, Self, cast
 from uuid import UUID
 
 import httpx2
@@ -53,10 +54,11 @@ from app.orchestrator.checkpoint import checkpoint_serializer
 from app.orchestrator.events import Event
 from app.orchestrator.runner import Orchestrator
 from app.orchestrator.runtime import ReleaseError, Runtime
-from app.orchestrator.state import Release
+from app.orchestrator.state import CLOSED_BOOK, Release
 from app.prompts import PromptRegistry
 from app.rag.embeddings import Embedder, EmbeddingError
 from app.rag.ingest import ingest_directory
+from app.rag.retrieve import RetrievalConfig, Retriever
 from app.rollout.variants import VariantsError
 from app.runtime import run_async
 from app.state.db import Base, Database
@@ -65,7 +67,7 @@ from app.state.repositories import Store
 from evals.arms import Arm, arms
 from evals.cases import Case, GoldenSetError, load_golden_set
 from evals.checks import EXECUTED, check_case
-from evals.judge import judge_answers, judge_versions
+from evals.judge import Context, judge_answers, judge_versions, piece
 from evals.metrics import summarise
 from evals.record import CaseResult, Judgement, Tool, Turn
 from evals.report import report
@@ -231,6 +233,28 @@ class Runner:
             self.closer.append(redis.aclose)
         return embedder_for(self.settings, redis)
 
+    def given(self) -> Context:
+        """What the search hands the model for a question, for the judge: found again from the
+        index of the run, by the words of the question — the chunks the model was given, for the
+        search gives the same to the same. The closed book asks no base, and answers `None`."""
+        if self.release.rag_mode == CLOSED_BOOK:
+            return _no_base
+        config = RetrievalConfig(
+            mode=cast(Literal["hybrid", "vector"], self.release.rag_mode),
+            min_relevance=self.release.min_relevance,
+        )
+        embedder, db = self.embedder, self.db
+        assert embedder is not None and db is not None, "the stand is not open"
+
+        async def found(result: CaseResult, turn: Turn) -> list[dict[str, str]]:
+            async with db.session() as session:
+                search = await Retriever(embedder, config).search(session, turn.text)
+            return [
+                piece(chunk.doc_id, chunk.heading_path, chunk.content) for chunk in search.chunks
+            ]
+
+        return found
+
     # --- Cases ---
 
     async def run_case(self, case: Case) -> CaseResult:
@@ -389,6 +413,10 @@ def _replayed(llm: LlmClient | None) -> int:
     return getattr(getattr(llm, "replays", None), "hits", 0)
 
 
+async def _no_base(result: CaseResult, turn: Turn) -> None:
+    """The closed book: the model was handed nothing."""
+
+
 def _commit() -> str | None:
     try:
         return subprocess.check_output(
@@ -418,6 +446,12 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="ask the model for everything: a repeated run reads nothing from the replay cache",
     )
     parser.add_argument("--list", action="store_true", help="name the arms and the tags, and stop")
+    parser.add_argument(
+        "--judge-again",
+        metavar="RUN",
+        help="ask the judge again of the answers a run recorded, and write its figures and report "
+        "anew; the dialogues are not run again",
+    )
     return parser.parse_args(argv)
 
 
@@ -431,6 +465,8 @@ async def main(argv: Sequence[str] | None = None, *, injected: Injected | None =
         tags = sorted({tag for case in load_golden_set() for tag in case.tags})
         print("tags:", ", ".join(tags))
         return 0
+    if args.judge_again:
+        return await judge_again(args.judge_again, settings, every, given)
     if args.arm not in every:
         print(f"no arm {args.arm!r}; there are: {', '.join(every)}", file=sys.stderr)
         return 2
@@ -507,7 +543,9 @@ async def main(argv: Sequence[str] | None = None, *, injected: Injected | None =
             write(directory, snapshot(complete=False))
         if judging:
             assert runner.llm is not None and runner.db is not None
-            judgements, judge_cost = await judge_answers(results, runner.llm, runner.db)
+            judgements, judge_cost = await judge_answers(
+                results, runner.llm, runner.db, context=runner.given()
+            )
     except (ServicesError, ReleaseError, VariantsError, GoldenSetError) as error:
         print(f"{type(error).__name__}: {error}", file=sys.stderr)
         return 1
@@ -522,6 +560,68 @@ async def main(argv: Sequence[str] | None = None, *, injected: Injected | None =
         f"–{figures['cases']['interval'][1]:.0%}); ${figures['cost']['total_usd']:.4f};"
         f" written to {directory}"
     )
+    return 0
+
+
+async def judge_again(
+    name: str, settings: Settings, every: Mapping[str, Arm], given: Injected
+) -> int:
+    """Ask the judge again of the answers a run recorded — after a change to its prompt, or to
+    what it is given — and write the figures and the report of the run anew.
+
+    The dialogues are not run again, and nothing of them changes: the cost of the judge is the
+    only one, and both the first asking and this one are kept in what the run says of itself.
+    """
+    directory = given.directory or OUT
+    path = directory / name / "results.json"
+    if not path.is_file():
+        print(f"no run named {name!r} under {directory}", file=sys.stderr)
+        return 2
+    run: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    arm = run["arm"]["name"]
+    if arm not in every:
+        print(f"the run was made by arm {arm!r}, which is not there any more", file=sys.stderr)
+        return 2
+    llm = given.llm
+    if llm is None and settings.llm_api_key is None:
+        print("no key for the model in the settings", file=sys.stderr)
+        return 2
+    configure_logging("ERROR")
+    # The search is asked as the run asked it: by the release of that run, not by the one of today.
+    as_then = replace(every[arm], release=Release.model_validate(run["release"]))
+    runner = Runner(
+        settings,
+        as_then,
+        llm=llm,
+        embedder=given.embedder,
+        services=given.services,
+        transport=given.transport,
+        database_url=given.database_url,
+    )
+    results = [CaseResult.from_dict(result) for result in run["results"]]
+    try:
+        await runner.open()
+        assert runner.llm is not None and runner.db is not None
+        judgements, cost = await judge_answers(
+            results, runner.llm, runner.db, context=runner.given()
+        )
+    except (ServicesError, ReleaseError, VariantsError) as error:
+        print(f"{type(error).__name__}: {error}", file=sys.stderr)
+        return 1
+    finally:
+        await runner.close()
+    first = run["run"].get("judge") or {}
+    run["judgements"] = [asdict(judgement) for judgement in judgements]
+    run["run"]["judge"] = {
+        "cost_usd": first.get("cost_usd", 0.0),
+        "prompts": judge_versions(),
+        "asked_again": {"commit": _commit(), "cost_usd": cost},
+    }
+    # A sample for a person was drawn of verdicts that are no longer there.
+    run.pop("review", None)
+    run["figures"] = summarise(results, judgements)
+    write(directory / name, run)
+    print(f"{name}: the judge read {len(judgements)} answers again, ${cost:.4f}")
     return 0
 
 

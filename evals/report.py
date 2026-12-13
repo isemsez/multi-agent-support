@@ -350,7 +350,7 @@ def _latency(figures: dict[str, Any], mode: str) -> list[str]:
 
 def _cost(figures: dict[str, Any], about: dict[str, Any]) -> list[str]:
     cost = figures["cost"]
-    judge = (about.get("judge") or {}).get("cost_usd")
+    judge = about.get("judge") or {}
     cached = cost.get("cached_calls", 0)
     out = [
         "## Цена",
@@ -361,8 +361,16 @@ def _cost(figures: dict[str, Any], about: dict[str, Any]) -> list[str]:
         f"- На ход: {money(cost['per_turn_usd'])}; на решённый диалог: "
         f"{money(cost['per_resolved_usd'])}.",
     ]
-    if judge is not None:
-        out.append(f"- Судья (вне ходов): {money(judge)}.")
+    if judge.get("cost_usd") is not None:
+        again = judge.get("asked_again") or {}
+        out.append(
+            f"- Судья (вне ходов): {money(judge['cost_usd'])}"
+            + (
+                f"; спрашивался ещё раз — {money(again['cost_usd'])}, коммит `{again['commit']}`."
+                if again
+                else "."
+            )
+        )
     return [*out, ""]
 
 

@@ -13,14 +13,17 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import Settings
 from app.llm.cache import CachedLlm
-from app.llm.fake import FakeLlm
+from app.llm.fake import FakeLlm, FakeRequest
 from app.llm.types import ChatMessage, LlmError, LlmUnavailableError, ModelSpec
 from app.rag.embeddings import FakeEmbedder
+from app.rag.retrieve import Retriever
 from app.state.db import Database
 from app.state.models import RagDocument
 from evals.arms import Arm, arms
 from evals.cases import Case
+from evals.record import Turn
 from evals.runner import EVAL_DATABASE, Injected, NoModel, Runner, eval_url, main, prepare_database
+from tests.evals.helpers import done
 from tests.helpers import ANYA, ServiceRouter
 from tests.integration.evals.conftest import InProcessServices
 
@@ -297,3 +300,116 @@ async def test_a_run_can_be_told_to_ask_the_model_for_everything(
 
 def _report(home: Path, name: str) -> str:
     return (home / name / "report.md").read_text(encoding="utf-8")
+
+
+async def test_the_judge_is_given_what_the_search_hands_the_model(
+    db: Database, test_db_url: str, in_process: InProcessServices
+) -> None:
+    """Found again for the judge, from the index of the run, by the words of the question: the
+    chunks the model was given. The closed book asks no base, and has nothing to be given."""
+    settings = Settings(_env_file=None, environment="test")
+
+    def stand(arm: str) -> Runner:
+        return Runner(
+            settings,
+            arms(settings)[arm],
+            llm=FakeLlm(),
+            embedder=FakeEmbedder(),
+            services=in_process,
+            transport=ServiceRouter(in_process.orders, in_process.refunds, []),
+            database_url=test_db_url,
+        )
+
+    runner = stand("stable")
+    await runner.open()
+    try:
+        assert runner.embedder is not None and runner.db is not None
+        question = Turn(text="Сколько стоит доставка?")
+        async with runner.db.session() as session:
+            found = await Retriever(runner.embedder).search(session, question.text)
+        handed = await runner.given()(done("faq-a", "faq", "answered", ["answered"]), question)
+    finally:
+        await runner.close()
+
+    assert handed is not None
+    assert [(chunk["source"], chunk["heading"]) for chunk in handed] == [
+        (chunk.doc_id, " / ".join(chunk.heading_path[-1:])) for chunk in found.chunks
+    ]
+    assert handed[0]["heading"] == "Стоимость доставки"
+
+    closed = stand("no-rag")
+    await closed.open()
+    try:
+        given = await closed.given()(done("faq-a", "faq", "answered", ["answered"]), question)
+    finally:
+        await closed.close()
+    assert given is None
+
+
+def doubting(request: FakeRequest) -> dict[str, object]:
+    if request.prompt_id == "eval.groundedness@1":
+        return {"verdict": "unsupported", "unsupported": ["299 рублей"]}
+    return {"score": 5, "comment": "по делу"}
+
+
+async def test_the_judge_can_be_asked_again_of_a_run_without_running_its_dialogues_again(
+    db: Database, test_db_url: str, in_process: InProcessServices, tmp_path: Path
+) -> None:
+    """After a change to the judge — to its prompt, or to what it is given — the answers a run
+    recorded are read again, and the dialogues cost nothing a second time."""
+    answering = (
+        FakeLlm()
+        .decides("router", {"intent": "faq", "confidence": 0.95})
+        .says("answer", "Курьером — 299 рублей [1].")
+        .decides("groundedness", {"verdict": "supported", "unsupported": []})
+    )
+
+    def stand(llm: FakeLlm) -> Injected:
+        return Injected(
+            llm=llm,
+            embedder=FakeEmbedder(),
+            services=in_process,
+            transport=ServiceRouter(in_process.orders, in_process.refunds, []),
+            database_url=test_db_url,
+            directory=tmp_path,
+        )
+
+    argv = ["--case", "faq-delivery-cost-001", "--no-judge"]
+    assert await main([*argv, "--name", "live"], injected=stand(answering)) == 0
+    before = read(tmp_path, "live")
+    assert (before["judgements"], before["run"]["judge"]) == ([], None)
+
+    judge = FakeLlm().on("judge", doubting)
+    assert await main(["--judge-again", "live"], injected=stand(judge)) == 0
+
+    after = read(tmp_path, "live")
+    # The dialogues are as they were written down; only what the judge said is new.
+    assert after["results"] == before["results"]
+    assert [(j["groundedness"], j["helpfulness"]) for j in after["judgements"]] == [
+        ("unsupported", 5)
+    ]
+    assert after["figures"]["judged"]["unsupported"] == 1
+    asked = after["run"]["judge"]
+    assert asked["cost_usd"] == 0.0
+    assert "commit" in asked["asked_again"]
+    assert {request.prompt_id for request in judge.requests} == {
+        "eval.groundedness@1",
+        "eval.helpfulness@1",
+    }
+    assert "спрашивался ещё раз — $0.0000, коммит" in _report(tmp_path, "live")
+
+
+async def test_the_judge_is_not_asked_again_of_what_is_not_there(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    given = Injected(llm=FakeLlm(), directory=tmp_path)
+
+    assert await main(["--judge-again", "nope"], injected=given) == 2
+    assert "no run named 'nope'" in capsys.readouterr().err
+
+    (tmp_path / "odd").mkdir()
+    (tmp_path / "odd" / "results.json").write_text(
+        json.dumps({"run": {}, "arm": {"name": "gone"}}), encoding="utf-8"
+    )
+    assert await main(["--judge-again", "odd"], injected=given) == 2
+    assert "arm 'gone', which is not there any more" in capsys.readouterr().err

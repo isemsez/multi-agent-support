@@ -1,4 +1,4 @@
-"""The offline judge: asked over the knowledge answers, against the documents the case names."""
+"""The offline judge: asked over the knowledge answers, against what the model was given."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from app.rag.ingest import ingest_directory
 from app.state.db import Database
 from evals.judge import AWAY, judge_answers, judge_versions, reference
 from evals.metrics import share, summarise
-from evals.record import CaseResult
+from evals.record import CaseResult, Turn
 from tests.evals.helpers import done
 
 pytestmark = pytest.mark.integration
@@ -49,7 +49,24 @@ def said_of(llm: FakeLlm, prompt_id: str) -> str:
     return str(request.messages[0]["content"])
 
 
-async def test_the_judge_reads_the_documents_the_case_names(knowledge: Database) -> None:
+async def handed(db: Database, *documents: str):
+    """A context: the chunks the search is said to have handed the model, taken whole."""
+    if not documents:
+
+        async def nothing(result: CaseResult, turn: Turn) -> None:
+            return None
+
+        return nothing
+
+    async def found(result: CaseResult, turn: Turn) -> list[dict[str, str]]:
+        return await reference(db, documents)
+
+    return found
+
+
+async def test_the_documents_of_a_case_are_read_whole_as_the_search_would_show_them(
+    knowledge: Database,
+) -> None:
     chunks = await reference(knowledge, ["delivery_policy"])
     # The whole active document, section by section, as the search would show a chunk of it.
     assert {chunk["source"] for chunk in chunks} == {"delivery_policy"}
@@ -69,11 +86,44 @@ async def test_every_knowledge_answer_is_asked_twice_and_asked_apart(knowledge: 
     assert cost == 0.0
     asked = {request.prompt_id for request in llm.requests}
     assert asked == {"eval.groundedness@1", "eval.helpfulness@1"}
-    # The documents the case names are put before the judge; the question of usefulness is
-    # asked without them, so that an invention does not by itself lower the score.
-    grounded = said_of(llm, "eval.groundedness@1")
-    assert "[1] Способы доставки — delivery_policy" in grounded
+    # The question of usefulness is asked without the documents, so that an invention does not
+    # by itself lower the score.
     assert "delivery_policy" not in said_of(llm, "eval.helpfulness@1")
+
+
+async def test_an_answer_is_read_against_what_the_search_handed_the_model(
+    knowledge: Database,
+) -> None:
+    """A sentence that follows from a chunk the model was shown is grounded, whichever section
+    of the base it comes from. Read against the documents the case names alone, it is called
+    an invention: the first real run had «бонусы начисляются через 14 дней после доставки»
+    among what the judge did not find."""
+    llm = FakeLlm().on("judge", grounding)
+
+    await judge_answers(
+        [answer(documents=["refund_policy"])],
+        llm,
+        knowledge,
+        context=await handed(knowledge, "faq"),
+    )
+
+    grounded = said_of(llm, "eval.groundedness@1")
+    assert "Промокоды и бонусы — faq" in grounded
+    assert "refund_policy" not in grounded
+
+
+async def test_where_no_base_was_asked_the_answer_is_read_against_the_documents_of_the_case(
+    knowledge: Database,
+) -> None:
+    """The closed book was handed nothing: what it says that the base does not carry is its
+    invention, and the documents of the case are what the base says."""
+    llm = FakeLlm().on("judge", grounding)
+
+    await judge_answers(
+        [answer(documents=["delivery_policy"])], llm, knowledge, context=await handed(knowledge)
+    )
+
+    assert "[1] Способы доставки — delivery_policy" in said_of(llm, "eval.groundedness@1")
 
 
 async def test_only_answers_from_the_knowledge_base_are_judged(knowledge: Database) -> None:

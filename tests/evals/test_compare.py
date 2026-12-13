@@ -251,6 +251,19 @@ def test_the_report_says_what_was_reached_what_was_not_and_what_was_not_measured
     assert "faq-a" not in failures
 
 
+def test_a_report_says_when_the_judge_was_asked_again() -> None:
+    again = {"commit": "abc1234", "cost_usd": 0.005}
+    made = run(
+        "live", "stable", six(), judge={"cost_usd": 0.02, "prompts": {}, "asked_again": again}
+    )
+
+    assert "- Судья (вне ходов): $0.0200; спрашивался ещё раз — $0.0050, коммит `abc1234`." in (
+        report(made)
+    )
+    once = run("live", "stable", six(), judge={"cost_usd": 0.02, "prompts": {}})
+    assert "- Судья (вне ходов): $0.0200." in report(once)
+
+
 def test_a_report_of_an_unfinished_run_says_so() -> None:
     made = run("cut", "stable", six(), complete=False)
     made["run"]["cases"] = [*[result.id for result in six()], "refund-more"]
