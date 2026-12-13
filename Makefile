@@ -1,8 +1,8 @@
 .DEFAULT_GOAL := help
 .PHONY: help install infra infra-down infra-reset obs obs-down migrate ingest pricing clients mocks app shadow dev \
-        demo demo-logs demo-token demo-down \
+        demo demo-logs demo-token demo-down demo-seed \
         test test-all lint format check eval eval-dry eval-h1 eval-h2 eval-h3 eval-compare eval-review traffic replay \
-        rollback cleanup clean
+        rollback cleanup clean seed
 
 # The three services of the observability overlay, and the whole project: base file and overlay.
 OBS := phoenix prometheus grafana
@@ -30,7 +30,9 @@ help:
 	@echo "demo        everything in containers except Ollama; needs .env.demo (copy .env.demo.example)"
 	@echo "demo-token  the admin token of this run; demo-logs what app and worker write"
 	@echo "demo-down   stop the app, the worker and the mock services; the rest keeps running"
-	@echo "test        unit tests; test-all adds integration, contract and e2e"
+	@echo "demo-seed   the same inside the demo: return its mock services to their seed"
+	@echo "test        unit tests; test-all adds integration and contract"
+	@echo "seed        return the mock services to their seed (orders, refunds, no faults); needs them running"
 	@echo "lint        ruff check and format check; check adds mypy"
 	@echo "eval        run the golden set on real models: eval ARGS=\"--arm no-rag --tag faq\""
 	@echo "eval-dry    the same without a model, on the cases the keyword rules carry"
@@ -86,6 +88,11 @@ shadow:
 dev:
 	uv run python scripts/dev.py $(ARGS)
 
+# The mock services keep what the dialogues did — in data/mock, from one start to the next.
+# This takes them back to data/seed and takes every fault out.
+seed:
+	uv run python scripts/reset_seed.py
+
 # Ollama stays on the host and must listen on all of its interfaces: OLLAMA_HOST=0.0.0.0
 demo:
 	@test -f .env.demo || { echo "copy .env.demo.example to .env.demo first"; exit 2; }
@@ -106,6 +113,11 @@ demo-token:
 # Only what the demo file adds: Postgres, Redis and the observability stack stay as they were.
 demo-down:
 	docker compose -f docker-compose.yml -f docker-compose.demo.yml rm -sf app shadow orders-service refunds-service migrate
+
+# Run inside the application's container, through docker/seed.sh: only there the mock services
+# are reachable, and the script reads the token the demo made for all of them.
+demo-seed:
+	docker compose -f docker-compose.yml -f docker-compose.demo.yml exec -T app sh docker/seed.sh
 
 test:
 	uv run pytest -m "not integration and not contract and not e2e"

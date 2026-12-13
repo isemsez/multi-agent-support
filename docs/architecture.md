@@ -297,6 +297,8 @@ qa_gate не пройден → один повтор генерации → esc
 
 Тестовые данные: 15 заказов у четырёх покупателей в `data/seed/orders.json` — доставленные в срок и вне срока, в доставке, в обработке, отменённые, с уже сделанным возвратом, дорогой заказ для частичного возврата.
 
+**Состояние mock-сервисов.** Сервисы помнят, что с ними сделали диалоги, от одного запуска до следующего: заказы, отмены и возвраты лежат в `data/mock/orders_state.json` и `data/mock/refunds_state.json`. `make seed` (`scripts/reset_seed.py`) снимает с них все сбои и возвращает их к семени — `POST /admin/reset` на каждом сервисе, с токеном admin; в demo-режиме то же делает `make demo-seed` из контейнера приложения (`docker/seed.sh`). Стенд оценок и тесты поднимают свои сервисы со своей папкой состояния и эту не трогают.
+
 ## 11. Guardrails и безопасность
 
 Модель угроз MVP:
@@ -399,7 +401,7 @@ qa_gate не пройден → один повтор генерации → esc
   - с переиспользованием кэша эмбеддингов и своим потолком расходов за час (`BUDGET__MAX_SHADOW_COST_PER_HOUR_USD`): выше него воркер ждёт, очередь растёт и видна в метриках.
   Расхождения по intent, результату, стоимости (в 1,5 раза дороже живого хода) и задержке (в 2 раза дольше и больше 2 с) пишутся в `shadow_runs` вместе с цифрами живого хода (`live`) и прогона (`candidate`). Прогоны стоят настоящих денег и идут в метриках под именем сервиса воркера; ходом сервиса они не считаются. Ход, взятый воркером и брошенный (воркер ушёл), возвращается в очередь при следующем старте.
 - **Canary и автооткат:** монитор каждые 30 с берёт последние 50 живых ходов кандидата и стабильного варианта с момента, когда доля кандидата поднята. Кандидат откатывается (traffic_pct → 0, событие в журнале), если его доля успехов ниже на 10 п.п. или доля эскалаций выше на 10 п.п. — и при этом вероятность увидеть такую разницу случайно меньше 1 % (двухвыборочная проверка долей). Пока каждая сторона не прошла 20 ходов, выводов нет: с парой десятков ходов разница в десять пунктов — обычное дело.
-- **Воспроизведение:** `make replay` (`scripts/replay.py`) подаёт диалоги по одному через настоящий API и ждёт повтора тени перед следующим, чтобы прогоны одного диалога не накладывались на другие. `make traffic` (`scripts/generate_traffic.py`) пишет выдуманные диалоги из семян заказов и живых формулировок; золотой набор идёт как есть. Лимиты сервиса действуют и на воспроизведение: отказ по лимиту минуты пережидается, остальные остановят прогоны.
+- **Воспроизведение:** `make replay` (`scripts/replay.py`) подаёт диалоги по одному через настоящий API и ждёт повтора тени перед следующим, чтобы прогоны одного диалога не накладывались на другие. `make traffic` (`scripts/generate_traffic.py`) пишет выдуманные диалоги из семян заказов и живых формулировок; золотой набор идёт как есть. Сервисы помнят сделанное от запуска к запуску, поэтому перед серией их возвращают к семени — `make seed` (раздел 10). Лимиты сервиса действуют и на воспроизведение: отказ по лимиту минуты пережидается, остальные остановят прогоны.
 - **Human-in-the-loop:** флаг релиза требует одобрения оператора для необратимых действий. Включён у кандидата по умолчанию: новая версия действует строже.
 - **Откат одной командой:** `make rollback target=prompts|index|variant to=<значение>`; для индекса `to=previous` возвращает каждый документ к версии, что была до действующей. Работает и без работающего приложения; каждый откат пишется в журнал с именем и причиной.
 - **Честная оговорка:** реального трафика нет. Shadow и canary работают на воспроизведении golden set и сгенерированных обращений; это написано в README.
@@ -483,6 +485,7 @@ multi-agent-support-resolution/
   docker-compose.observability.yml   phoenix, prometheus, grafana (overlay)
   docker-compose.demo.yml            всё в контейнерах; одноразовая служба migrate
   docker/                            entrypoint.sh  migrate.sh — как стартуют сервисы demo-режима
+                                    seed.sh — `make demo-seed`, из контейнера приложения
   .env.example  .env.demo.example  .gitignore  .github/workflows/ci.yml
   config/       variants.yaml  pricing.yaml
   contracts/    orders_service.json  refunds_service.json — OpenAPI mock-сервисов
@@ -506,11 +509,12 @@ multi-agent-support-resolution/
     orders_service/ main.py  book.py  models.py  seed.py
     refunds_service/ main.py  ledger.py  policy.py  models.py  upstream.py
   migrations/   Alembic: 0001 схема, 0002 `shadow_runs.live`, 0003 номер прихода
-  data/         knowledge/  seed/
+  data/         knowledge/  seed/  mock/ (состояние mock-сервисов; в git его нет)
   evals/        golden_set/  runner.py  cases.py  checks.py  metrics.py  judge.py  review.py  compare.py
                 report.py  arms.py  services.py  record.py  prompts/  retrieval_calibration.yaml  out/
-  scripts/      dev.py  run_mocks.py  replay.py  generate_traffic.py  cleanup.py  clean_cache.py
-                calibrate_retrieval.py  rollback.py  generate_clients.py  sync_pricing.py  build_dashboard.py
+  scripts/      dev.py  run_mocks.py  replay.py  generate_traffic.py  reset_seed.py  cleanup.py
+                clean_cache.py  calibrate_retrieval.py  rollback.py  generate_clients.py
+                sync_pricing.py  build_dashboard.py
   infra/        prometheus-dev.yml  prometheus-demo.yml  grafana/ (дашборд, provisioning)
   tests/        unit/  integration/ (api, orchestrator, rollout, evals)  contract/  evals/  conftest.py  helpers.py
 ```

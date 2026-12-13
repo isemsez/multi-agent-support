@@ -11,8 +11,8 @@ with the dialogue, and `replay.py` gives it when the bot asks.
 The phrases are customers' own words for the usual things. They are not the golden set: they
 carry no expectation, and are there to put live turns through the whole system — the API, the
 share of the traffic, the shadow queue and its worker — in more combinations than a person would
-type by hand. The services keep what the dialogues did: an order cancelled by one traffic is not
-there to be cancelled by the next; a restart of the mock services seeds them anew.
+type by hand. The services keep what the dialogues did, from one start to the next: an order
+cancelled by one traffic is not there to be cancelled by the next. `make seed` takes them back.
 """
 
 from __future__ import annotations
