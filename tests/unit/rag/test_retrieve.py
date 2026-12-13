@@ -42,15 +42,26 @@ def test_content_tokens_drop_stopwords_and_short_words() -> None:
     assert content_tokens("и а бы") == []
 
 
+def test_a_preposition_is_not_evidence_of_what_is_asked() -> None:
+    """ "За" kept the question about bonuses from matching as a whole: no section has that
+    preposition, and so the search fell back to any word — to every section about orders."""
+    assert content_tokens("Когда начисляются бонусы за заказ?") == [
+        "начисляются",
+        "бонусы",
+        "заказ",
+    ]
+
+
 def test_lexical_query_builders() -> None:
+    word = "plainto_tsquery('russian', :t{0}) || plainto_tsquery('simple', :t{0})"
     expression, params = and_tsquery(["срок", "возврат"])
-    assert expression.count("plainto_tsquery") == 4
+    # Each word in brackets: read from left to right, `a || b && c` asks for `c` alone.
+    assert expression == f"({word.format(0)}) && ({word.format(1)})"
     assert params == {"t0": "срок", "t1": "возврат"}
 
     expression, params = or_tsquery(["срок", "возврат"])
-    assert expression.count("plainto_tsquery") == 4
+    assert expression == f"({word.format(0)}) || ({word.format(1)})"
     assert params == {"t0": "срок", "t1": "возврат"}
-    assert " || " in expression
 
 
 def test_vector_literal_is_postgres_syntax() -> None:

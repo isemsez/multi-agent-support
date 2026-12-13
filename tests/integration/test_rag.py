@@ -84,18 +84,36 @@ async def test_search_finds_the_policy_by_word_forms(
         ("Политика возврата товаров, редакция 2", "Сроки возврата"),
     ) in top
     assert result.below_threshold is False
-    # Every content word of the question is in the base: that vouches for the best match.
-    assert result.relevance == pytest.approx(best_cosine(result) + LEXICAL_MATCH_BONUS, abs=1e-4)
+    # Not a match of the whole question: "срока" stands in the heading of the section, and the
+    # full-text index holds its text alone. The best match is not vouched for by it.
+    assert result.relevance == pytest.approx(best_cosine(result), abs=1e-4)
 
 
-async def test_a_full_lexical_match_does_not_make_a_question_relevant_on_its_own(
+async def test_a_word_in_common_is_not_a_match_of_the_whole_question(
     db: Database, rag_index: list[IngestReport]
 ) -> None:
-    """All the words of this question are in one chunk — a chunk about delivery, on the stems of
-    "два" and "плюс". Taken for proof, it scored 1.0 with a real model: above every threshold."""
+    """Of this question the base has "два" alone ("два рабочих дня"), and there is no "плюс" in
+    it at all. Taken for a full match — as the query without brackets took it, by its last word —
+    it lifted the relevance of a question about arithmetic."""
     result = await search(db, "Сколько будет два плюс два?")
 
     assert result.below_threshold is True
+    assert result.relevance == pytest.approx(best_cosine(result), abs=1e-4)
+    assert all(chunk.lexical_rank is None or chunk.cosine < 0.5 for chunk in result.chunks)
+
+
+async def test_the_exact_search_needs_every_word_of_the_question(
+    db: Database, rag_index: list[IngestReport]
+) -> None:
+    """One section holds the whole of this question. Without the brackets in the query, 26 of 29
+    sections "matched" it, and the one about bonuses did not reach the model: it answered that
+    the base says nothing about bonuses."""
+    result = await search(db, "Когда начисляются бонусы за заказ?")
+
+    matched = {chunk.heading_path[-1] for chunk in result.chunks if chunk.lexical_rank is not None}
+
+    assert matched == {"Промокоды и бонусы"}
+    assert result.chunks[0].heading_path[-1] == "Промокоды и бонусы"
     assert result.relevance == pytest.approx(best_cosine(result) + LEXICAL_MATCH_BONUS, abs=1e-4)
 
 

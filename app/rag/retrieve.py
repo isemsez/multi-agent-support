@@ -75,6 +75,12 @@ STOPWORDS = frozenset(
         "без",
         "под",
         "над",
+        "за",
+        "ко",
+        "со",
+        "изо",
+        "обо",
+        "ото",
         "мы",
         "вы",
         "я",
@@ -116,8 +122,9 @@ STOPWORDS = frozenset(
 )
 
 #: How far a full lexical match lifts the best vector match. It vouches for that match; on its
-#: own it is only words in common — "два", "плюс" and "год" are common words — so it never
-#: makes a question relevant by itself. Calibrated by `scripts/calibrate_retrieval.py`.
+#: own it is only words in common — a question about arithmetic and a section on delivery share
+#: "два" — so it never makes a question relevant by itself. Calibrated by
+#: `scripts/calibrate_retrieval.py`.
 LEXICAL_MATCH_BONUS = 0.10
 
 
@@ -192,8 +199,10 @@ def and_tsquery(tokens: list[str]) -> tuple[str, dict[str, str]]:
     """Every content word of the query, each in either configuration, all required."""
     parts, params = [], {}
     for index, token in enumerate(tokens):
+        # In brackets: `a || b && c` is read from left to right, `||` and `&&` being of one
+        # precedence — and so it asks for the last word alone.
         parts.append(
-            f"plainto_tsquery('russian', :t{index}) || plainto_tsquery('simple', :t{index})"
+            f"(plainto_tsquery('russian', :t{index}) || plainto_tsquery('simple', :t{index}))"
         )
         params[f"t{index}"] = token
     return " && ".join(parts), params
