@@ -69,4 +69,8 @@ jobs:
         with:
           python-version: "3.13"
       - name: Dependency audit
-        run: uvx pip-audit -r uv.lock --disable-pip
+        # pip-audit reads a requirements file, not uv.lock: the lock is exported for it.
+        run: |
+          uv export --frozen --no-emit-project --no-hashes --no-annotate --output-file requirements-audit.txt
+          # The list is whole — the lock has every package —, so nothing is looked up for it.
+          uvx pip-audit --disable-pip --no-deps --requirement requirements-audit.txt

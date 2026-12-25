@@ -50,8 +50,10 @@ def configure_logging(level: str, *, console: bool = False) -> None:
         wrapper_class=structlog.stdlib.BoundLogger,
         cache_logger_on_first_use=False,
     )
+    # Colour only a terminal: a pipe or a file — a test runner's capture, a log read later — gets
+    # the plain line (on Linux and macOS the codes stayed in it; on Windows they were stripped).
     renderer: Any = (
-        structlog.dev.ConsoleRenderer()
+        structlog.dev.ConsoleRenderer(colors=sys.stdout.isatty())
         if console
         else structlog.processors.JSONRenderer(ensure_ascii=False)
     )
