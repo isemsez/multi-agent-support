@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-#: From about.md, section 17.
+#: From the task statement, section 17.
 CASES_GOAL = 0.70
 ESCALATION_GOAL = 0.85
 SURVIVED_GOAL = 0.95

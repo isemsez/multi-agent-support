@@ -1,11 +1,11 @@
 # ADR-0004: Безопасное внедрение: варианты, флаги, shadow, canary
 
 - Статус: принят 2026-12-06
-- Связанные: about.md, разделы 12 и 14; [architecture.md](../architecture.md), раздел 14
+- Связанные: постановка задачи, разделы 12 и 14; [architecture.md](../architecture.md), раздел 14
 
 ## Контекст
 
-about.md требует версионирование промптов, feature flags, shadow mode, canary с автооткатом, откат одной командой и human-in-the-loop. Реального трафика у MVP нет.
+Постановка задачи требует версионирование промптов, feature flags, shadow mode, canary с автооткатом, откат одной командой и human-in-the-loop. Реального трафика у MVP нет.
 
 ## Решение
 

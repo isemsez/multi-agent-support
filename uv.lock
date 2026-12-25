@@ -1136,7 +1136,7 @@ wheels = [
 ]
 
 [[package]]
-name = "multi-agent-support-resolution"
+name = "multi-agent-support"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

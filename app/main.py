@@ -31,7 +31,7 @@ from app.context import AppContext, open_context
 
 log = structlog.get_logger(__name__)
 
-API_TITLE = "Multi-Agent Support Resolution"
+API_TITLE = "Multi-Agent Support"
 WEB_DIR = Path(__file__).resolve().parent / "web"
 #: Asked by probes every few seconds: a line each time would be all there is to read.
 QUIET_PATHS = frozenset({"/healthz", "/readyz", "/metrics"})

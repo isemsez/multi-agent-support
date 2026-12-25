@@ -1,5 +1,5 @@
 [project]
-name = "multi-agent-support-resolution"
+name = "multi-agent-support"
 version = "0.1.0"
 description = "Multi-agent customer support MVP: LangGraph orchestration, RAG, guardrails, observability, evals"
 readme = "README.md"

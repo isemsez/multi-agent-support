@@ -25,7 +25,7 @@ from app.state.db import Database
 from app.state.models import RagChunk, RagDocument, RagIndexVersion
 
 KNOWLEDGE_DIR = Path("data/knowledge")
-CHUNK_NAMESPACE = uuid5(NAMESPACE_DNS, "multi-agent-support-resolution.rag.chunk")
+CHUNK_NAMESPACE = uuid5(NAMESPACE_DNS, "multi-agent-support.rag.chunk")
 
 
 def chunk_id(doc_id: str, version: str, position: int) -> UUID:

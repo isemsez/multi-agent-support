@@ -24,7 +24,6 @@ data/mock
 tests
 docs
 contracts
-about.md
 README.md
 Dockerfile
 docker-compose*.yml

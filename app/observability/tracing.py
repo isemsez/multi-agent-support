@@ -26,7 +26,7 @@ from app.config import Settings
 from app.observability.redaction import LONG_TEXT_LIMIT, TEXT_LIMIT, attribute, safe
 
 INSTRUMENTATION = "support-bot"
-PACKAGE = "multi-agent-support-resolution"
+PACKAGE = "multi-agent-support"
 
 #: Characters of a stack trace, or of what a model was asked and answered, that a span carries.
 STACK_LIMIT = LONG_TEXT_LIMIT

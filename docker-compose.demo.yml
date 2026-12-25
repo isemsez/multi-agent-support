@@ -10,7 +10,7 @@
 
 x-python: &python
   # Built by `migrate`; every service runs the same image with a command of its own.
-  image: multi-agent-support-resolution:demo
+  image: multi-agent-support:demo
   env_file: .env.demo
   # Ollama stays on the host. Docker Desktop knows the way there; on Linux it is the gateway.
   extra_hosts:
