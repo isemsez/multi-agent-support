@@ -69,8 +69,15 @@ jobs:
         with:
           python-version: "3.13"
       - name: Dependency audit
-        # pip-audit reads a requirements file, not uv.lock: the lock is exported for it.
+        # pip-audit reads a requirements file, not uv.lock: the lock is exported for it. The list
+        # is whole — the lock has every package —, so nothing is looked up for it.
+        # Four advisories in orjson 3.13.0 are passed over and named here (2026-12-25): hash
+        # collisions in loads that can substitute one key for another, a heap overflow in dumps,
+        # and a use-after-free — with no fixed release, 3.13.0 being the newest. orjson comes with
+        # LangGraph's checkpoint, SDK and LangSmith. Take the four out once orjson is fixed: any
+        # other advisory fails the job.
         run: |
           uv export --frozen --no-emit-project --no-hashes --no-annotate --output-file requirements-audit.txt
-          # The list is whole — the lock has every package —, so nothing is looked up for it.
-          uvx pip-audit --disable-pip --no-deps --requirement requirements-audit.txt
+          uvx pip-audit --disable-pip --no-deps --requirement requirements-audit.txt \
+            --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 \
+            --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
