@@ -186,6 +186,11 @@ def _spawn(
     factory: str, port: int, environment: dict[str, str], log: Path
 ) -> subprocess.Popen[bytes]:
     """One service in a process of its own, writing what it has to say into `log`."""
+    # No console of their own on Windows. The check stands as an `if`: mypy reads it on every
+    # platform, and the attribute exists on Windows only.
+    creationflags = 0
+    if sys.platform == "win32":
+        creationflags = subprocess.CREATE_NO_WINDOW
     with log.open("wb") as output:
         return subprocess.Popen(
             [
@@ -205,8 +210,7 @@ def _spawn(
             env=environment,
             stdout=output,
             stderr=subprocess.STDOUT,
-            # No console of their own on Windows.
-            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+            creationflags=creationflags,
         )
 
 
