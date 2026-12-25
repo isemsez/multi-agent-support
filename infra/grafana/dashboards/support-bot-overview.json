@@ -200,7 +200,7 @@
       "id": 5,
       "type": "stat",
       "title": "Стоимость",
-      "description": "Стоимость вызовов моделей за период, в долларах.",
+      "description": "Стоимость вызовов моделей за период, в рублях: доллары счётчика по курсу, на котором прочитан каталог цен.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -213,8 +213,8 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "currencyUSD",
-          "decimals": 3,
+          "unit": "currencyRUB",
+          "decimals": 2,
           "noValue": "—",
           "thresholds": {
             "mode": "absolute",
@@ -250,7 +250,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(increase(support_turn_cost_usd_total[$__range]))",
+          "expr": "sum(increase(support_turn_cost_usd_total[$__range])) * max(last_over_time(support_rub_per_usd[1d]))",
           "legendFormat": "{{job}}",
           "range": false,
           "instant": true,
@@ -981,7 +981,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "currencyUSD",
+          "unit": "currencyRUB",
           "custom": {
             "drawStyle": "line",
             "lineWidth": 1,
@@ -989,7 +989,7 @@
             "showPoints": "never",
             "spanNulls": true,
             "pointSize": 4,
-            "axisSoftMax": 0.01
+            "axisSoftMax": 1
           },
           "min": 0
         },
@@ -1014,7 +1014,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (intent) (rate(support_turn_cost_usd_total[$__rate_interval])) * 60",
+          "expr": "sum by (intent) (rate(support_turn_cost_usd_total[$__rate_interval])) * 60 * on() group_left() max(last_over_time(support_rub_per_usd[1d]))",
           "legendFormat": "{{intent}}",
           "range": true,
           "instant": false,

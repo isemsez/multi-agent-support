@@ -23,6 +23,7 @@ from app.api.chaos import Chaos
 from app.config import Settings
 from app.integrations.tools import SupportTools
 from app.llm.client import OpenAiCompatibleLlm
+from app.llm.pricing import Pricing
 from app.llm.types import LlmClient
 from app.observability import Observability
 from app.observability.logging import configure_logging
@@ -103,6 +104,8 @@ class AppContext:
     limiter: RateLimiter | None
     lock: ConversationLock
     llm: LlmClient
+    #: The price catalogue: what a call costs in dollars, and the rate that shows it in roubles.
+    pricing: Pricing
     tools: SupportTools
     embedder: Embedder
     prompts: PromptRegistry
@@ -137,9 +140,11 @@ async def open_context(settings: Settings) -> AsyncIterator[AppContext]:
         # It is printed, not logged: a secret does not belong in a line a collector keeps.
         settings.admin_token = SecretStr(secrets.token_urlsafe(24))
         print(f"\n  ADMIN_TOKEN={settings.admin_token.get_secret_value()}\n", flush=True)
+    # Read once: the client prices by it, the interface shows roubles by it, and it says the rate.
+    pricing = Pricing.load()
     obs = Observability(
         Tracing(settings),
-        Metrics(models=model_names(settings)),
+        Metrics(models=model_names(settings), rub_per_usd=pricing.rub_per_usd),
     )
     obs.start()
     async with AsyncExitStack() as stack:
@@ -153,7 +158,7 @@ async def open_context(settings: Settings) -> AsyncIterator[AppContext]:
         stack.push_async_callback(embedder.close)
         tools = SupportTools(settings.orders_service_url, settings.refunds_service_url)
         stack.push_async_callback(tools.close)
-        llm = OpenAiCompatibleLlm(settings)
+        llm = OpenAiCompatibleLlm(settings, pricing=pricing)
         stack.push_async_callback(llm.close)
         store = Store(db)
         prompts = PromptRegistry()
@@ -201,6 +206,7 @@ async def open_context(settings: Settings) -> AsyncIterator[AppContext]:
             limiter=RateLimiter(redis) if redis is not None else None,
             lock=ConversationLock(redis),
             llm=llm,
+            pricing=pricing,
             tools=tools,
             embedder=embedder,
             prompts=prompts,

@@ -88,7 +88,12 @@ def test_the_written_catalogue_reads_back_and_the_application_reads_it(
     target = tmp_path / "pricing.yaml"
     target.write_text(text, encoding="utf-8")
     usage = Usage(prompt_tokens=1_000_000, completion_tokens=0)
-    assert Pricing.load(target).cost("~d/flash", usage) == pytest.approx(0.04732, abs=1e-5)
+    pricing = Pricing.load(target)
+    assert pricing.cost("~d/flash", usage) == pytest.approx(0.04732, abs=1e-5)
+    # And back: a million prompt tokens in roubles are the router's own price again.
+    assert pricing.to_rubles(pricing.cost("~d/flash", usage)) == pytest.approx(
+        FLASH["prompt"] * 1_000_000, rel=1e-5
+    )
 
 
 def test_the_dollar_is_read_out_of_the_answer_of_the_bank(

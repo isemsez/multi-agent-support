@@ -266,13 +266,20 @@ function span(text) {
   return element;
 }
 
+/* What the turn cost, in roubles. A server started before it said roubles answers in dollars
+   alone, and is read as such. */
+function cost(data) {
+  if (data.cost_rub !== undefined) return rubles(data.cost_rub);
+  return data.cost_usd ? `$${Number(data.cost_usd).toFixed(5)}` : "$0";
+}
+
 function showSummary(data) {
   const rows = [
     ["Исход", OUTCOMES[data.outcome] || data.outcome],
     ["Задержка", `${data.latency_ms} мс`],
     ["Первый ответ", data.ttfb_ms === null ? "—" : `${data.ttfb_ms} мс`],
     ["Вызовов модели", data.llm_calls],
-    ["Стоимость хода", data.cost_usd ? `$${Number(data.cost_usd).toFixed(5)}` : "$0"],
+    ["Стоимость хода", cost(data)],
   ];
   elements.summary.replaceChildren(
     ...rows.flatMap(([term, value]) => {

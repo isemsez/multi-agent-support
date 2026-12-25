@@ -12,7 +12,7 @@ from app.orchestrator import texts
 from app.state.repositories import TurnRecord
 from mocks.common import ChaosRule
 from tests.helpers import Sse, sse_events
-from tests.integration.api.conftest import Api, advance, routes
+from tests.integration.api.conftest import RATE, Api, advance, routes
 
 pytestmark = pytest.mark.integration
 
@@ -61,6 +61,8 @@ async def test_a_message_is_answered_as_a_stream_of_events(api: Api) -> None:
     assert message["kind"] == "answer"
     done = sse_events(events, "done")[0]
     assert (done["outcome"], done["scenario_closed"], done["llm_calls"]) == ("answered", True, 1)
+    # The interface reads the cost in roubles: the ledger's dollars at the rate of the catalogue.
+    assert done["cost_rub"] == done["cost_usd"] * RATE
     assert sse_events(events, "tool")[0]["name"] == "get_order"
     state = await api.state(conversation_id)
     assert [(row["role"], row["kind"]) for row in state["messages"]] == [
@@ -348,7 +350,7 @@ async def test_the_pages_are_served_and_never_reused_without_a_check(api: Api) -
         assert response.status_code == 200
         assert response.headers["content-type"].startswith("text/html")
         assert response.headers["cache-control"] == "no-cache"
-    for name in ("app.js", "admin.js", "style.css"):
+    for name in ("app.js", "admin.js", "money.js", "style.css"):
         response = await api.client.get(f"/static/{name}")
         assert response.status_code == 200, name
         # Assets change with a deploy: the browser asks before it runs an old script again.

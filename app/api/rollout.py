@@ -175,7 +175,7 @@ class RolloutService:
                 "differing": sum(1 for run in runs if run["diff"]),
                 "dimensions": dict(dimensions),
             },
-            "runs": runs,
+            "runs": [_shadow_view(run, self.context.pricing.rub_per_usd) for run in runs],
         }
 
     # --- The knowledge base ---
@@ -186,6 +186,26 @@ class RolloutService:
             reports = await ingest_directory(session, KNOWLEDGE, self.context.embedder)
             index = await index_status(session)
         return {"documents": [asdict(report) for report in reports], "index": index}
+
+
+def _shadow_view(run: Mapping[str, Any], rub_per_usd: float) -> dict[str, Any]:
+    """A replay as the console reads it: where its cost differs, the two figures in roubles too.
+    The record itself keeps dollars."""
+    diff = run.get("diff") or {}
+    cost = diff.get("cost")
+    if not cost:
+        return dict(run)
+    return {
+        **run,
+        "diff": {
+            **diff,
+            "cost": {
+                **cost,
+                "live_rub": cost["live"] * rub_per_usd,
+                "shadow_rub": cost["shadow"] * rub_per_usd,
+            },
+        },
+    }
 
 
 @router.get("/rollout")

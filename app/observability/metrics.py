@@ -89,11 +89,20 @@ class Metrics:
         variants: Sequence[str] = ("stable",),
         models: Sequence[str] = (),
         shadow_dimensions: Sequence[str] = SHADOW_DIMENSIONS,
+        rub_per_usd: float | None = None,
     ) -> None:
         self.registry = registry if registry is not None else CollectorRegistry()
         # Memory and CPU of the process, for the panels next to the dialogue numbers.
         ProcessCollector(registry=self.registry)
         GCCollector(registry=self.registry)
+        if rub_per_usd is not None:
+            # A process that prices by a catalogue says at what rate it was read: the dashboard
+            # reads the costs in dollars as roubles through it. Set once; the registry keeps it.
+            Gauge(
+                "support_rub_per_usd",
+                "Roubles for a dollar at which the price catalogue was read",
+                registry=self.registry,
+            ).set(rub_per_usd)
         self.turns = Counter(
             "support_turns_total",
             "Live turns by intent, outcome and variant",
@@ -109,7 +118,8 @@ class Metrics:
         )
         self.turn_cost = Counter(
             "support_turn_cost_usd_total",
-            "Cost of a turn in US dollars: what the dashboard shows by intent",
+            "Cost of a turn in US dollars; the dashboard reads it in roubles "
+            "at support_rub_per_usd",
             ("intent", "outcome"),
             registry=self.registry,
         )

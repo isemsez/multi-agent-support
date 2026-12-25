@@ -64,6 +64,14 @@ def test_a_turn_is_counted_with_its_time_to_the_first_visible_answer() -> None:
     assert 'support_turn_cost_usd_total{intent="refund",outcome="action_created"} 0.0' in text
 
 
+def test_the_process_says_at_what_rate_its_catalogue_was_read() -> None:
+    """The dashboard reads the costs in dollars as roubles through this rate. Only a process
+    that prices by a catalogue is asked for it."""
+    assert "support_rub_per_usd 82.7717" in exposition(Metrics(rub_per_usd=82.7717))
+    plain = exposition(Metrics()).splitlines()
+    assert not any(line.startswith("support_rub_per_usd ") for line in plain)
+
+
 def test_the_buckets_reach_a_turn_as_long_as_a_slow_model_on_a_laptop() -> None:
     """Found live: a turn of 89 seconds fell into the last bucket, and its p95 read a flat
     minute. The buckets now reach ten minutes."""

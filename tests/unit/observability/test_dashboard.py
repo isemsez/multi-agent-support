@@ -99,6 +99,29 @@ def test_every_value_of_the_counters_has_words_of_its_own_on_the_dashboard(
     assert set(built.REASONS) == set(REASONS)
 
 
+def test_the_cost_panels_read_roubles_through_the_rate_the_application_gives(
+    built: ModuleType,
+) -> None:
+    """Found in review: a rate without labels multiplies nothing that carries an `intent`, and
+    such a panel stays blank; a panel left with its dollar unit shows roubles as dollars."""
+    costs = [
+        panel
+        for panel in panels(built.DASHBOARD)
+        if panel["targets"] and "support_turn_cost_usd_total" in panel["targets"][0]["expr"]
+    ]
+
+    assert len(costs) == 2
+    for panel in costs:
+        assert panel["fieldConfig"]["defaults"]["unit"] == "currencyRUB", panel["title"]
+        assert built.RUB_PER_USD in panel["targets"][0]["expr"], panel["title"]
+        assert "в долларах" not in panel["description"], panel["title"]
+    by_intent = next(panel for panel in costs if panel["type"] == "timeseries")
+    assert f"* on() group_left() {built.RUB_PER_USD}" in by_intent["targets"][0]["expr"]
+    # The rate as it last was within a day: an application being restarted must not blank the
+    # cost of the turns before it.
+    assert built.RUB_PER_USD.startswith("max(last_over_time(support_rub_per_usd[")
+
+
 def test_the_links_go_where_the_services_listen(built: ModuleType) -> None:
     urls = {link["url"] for link in built.DASHBOARD["links"]}
 

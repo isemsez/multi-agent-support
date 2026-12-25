@@ -258,6 +258,11 @@ def ratio(part: str, whole: str, window: str) -> str:
 
 RANGE = "$__range"
 RATE = "$__rate_interval"
+#: The application says at what rate its price catalogue was read, in roubles for a dollar. The
+#: cost counters stay in dollars; the cost panels read them in roubles through this. The last rate
+#: said within a day: a series outlives its target by five minutes only, and an application that is
+#: being restarted must not blank the cost of the turns before it.
+RUB_PER_USD = "max(last_over_time(support_rub_per_usd[1d]))"
 
 PANELS: list[dict[str, Any]] = []
 Y = 0
@@ -325,11 +330,14 @@ place(
     ),
     stat(
         "Стоимость",
-        f"sum(increase(support_turn_cost_usd_total[{RANGE}]))",
-        "currencyUSD",
+        f"sum(increase(support_turn_cost_usd_total[{RANGE}])) * {RUB_PER_USD}",
+        "currencyRUB",
         line(Y, 8, 4, 4),
-        description="Стоимость вызовов моделей за период, в долларах.",
-        decimals=3,
+        description=(
+            "Стоимость вызовов моделей за период, в рублях: доллары счётчика "
+            "по курсу, на котором прочитан каталог цен."
+        ),
+        decimals=2,
     ),
     stat(
         "p95 хода",
@@ -465,13 +473,20 @@ place(
     ),
     series(
         "Стоимость в минуту по intent",
-        [query(f"sum by (intent) (rate(support_turn_cost_usd_total[{RATE}])) * 60", "{{intent}}")],
+        [
+            query(
+                f"sum by (intent) (rate(support_turn_cost_usd_total[{RATE}])) * 60 "
+                # One rate for every series of the left side, whatever its intent.
+                f"* on() group_left() {RUB_PER_USD}",
+                "{{intent}}",
+            )
+        ],
         line(Y_ROW, 12, 6, 8),
-        "currencyUSD",
+        "currencyRUB",
         min=0,
-        # Without a turn the axis reached a hundred dollars; a cent a minute is the least
+        # Without a turn the axis reached a hundred roubles; a rouble a minute is the least
         # worth a tick.
-        soft_max=0.01,
+        soft_max=1,
     ),
     bars(
         "Токены по модели",

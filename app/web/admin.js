@@ -29,16 +29,32 @@ const WAITING = {
   operator: "ждёт решения оператора",
   failure_choice: "ждёт выбора при сбое",
 };
-const FLAGS = { candidate: "кандидат", shadow: "тень", prompts: "промпты" };
-const TARGETS = { variant: "вариант", prompts: "промпты", index: "база знаний" };
-const WHO = { admin: "пульт", canary: "канарейка" };
-const VERDICTS = {
-  serving: ["наблюдает", "ok"],
-  few_turns: ["мало ходов", "waiting"],
-  rolled_back: ["откатил кандидата", "danger"],
+/* Where the dialogue stood when it was handed over: the stage of its scenario, in words. */
+const STAGES = {
+  classifying: "определение запроса",
+  retrieving: "поиск в базе знаний",
+  generating: "составление ответа",
+  slot_filling: "уточнение данных",
+  checking: "проверка условий",
+  awaiting_confirmation: "ожидание подтверждения",
+  awaiting_approval: "ожидание решения оператора",
+  executing: "выполнение действия",
+  waiting_after_failure: "выбор после сбоя сервиса",
+  done: "завершён",
+  escalated: "передан оператору",
+  cancelled: "отменён",
 };
-const PINNED_BY = { flag: "флагом", variant: "вариантом stable" };
-const ACTIVATED_BY = { ingest: "индексацией", admin: "пультом" };
+const FLAGS = { candidate: "кандидат", shadow: "тень", prompts: "промпты" };
+const TARGETS = { variant: "кандидат", prompts: "промпты", index: "база знаний" };
+const HOW = { admin: "вручную", canary: "автоматически" };
+/* What the auto-rollback is doing, and how it is shown. */
+const VERDICTS = {
+  serving: ["следит", "ok"],
+  few_turns: ["мало ходов", "waiting"],
+  rolled_back: ["сработал", "danger"],
+};
+const PINNED_BY = { flag: "вручную", variant: "вариантом stable" };
+const ACTIVATED_BY = { ingest: "индексацией", admin: "вручную" };
 const INDEXED = { indexed: "новых версий", rebuilt: "перестроено", unchanged: "без изменений" };
 const MODES = { ok: "без сбоя", error: "ошибка", timeout: "таймаут", latency: "задержка" };
 const SERVICES = { orders: "заказы", refunds: "возвраты" };
@@ -60,6 +76,9 @@ const elements = {
   raiseCandidate: document.getElementById("raise-candidate"),
   rollbackReason: document.getElementById("rollback-reason"),
   rollbackVariant: document.querySelector('[data-rollback="variant"]'),
+  rollbackPrompts: document.querySelector('[data-rollback="prompts"]'),
+  rollbackIndex: document.querySelector('[data-rollback="index"]'),
+  rollbackCandidateNote: document.getElementById("rollback-candidate-note"),
   promptsVersion: document.getElementById("prompts-version"),
   indexVersion: document.getElementById("index-version"),
   journal: document.getElementById("journal"),
@@ -98,7 +117,7 @@ function headers() {
 async function call(path, options = {}) {
   const response = await fetch(path, { ...options, headers: headers() });
   if (response.status === 404) {
-    throw new Error("Пульт отключён или токен не задан в настройках сервиса.");
+    throw new Error("Интерфейс оператора отключён или токен не задан в настройках сервиса.");
   }
   if (response.status === 401) {
     throw new Error("Неверный токен.");
@@ -168,15 +187,11 @@ function when(moment) {
   return moment ? new Date(moment).toLocaleString("ru-RU") : "—";
 }
 
-function money(amount) {
-  return `${Number(amount).toLocaleString("ru-RU")} ₽`;
-}
-
 function describe(action) {
   if (!action) return "—";
   if (action.action === "create_refund") {
     const reason = action.reason ? `. Причина: ${action.reason}` : "";
-    return `Возврат ${money(action.amount)} за заказ ${action.order_id}${reason}`;
+    return `Возврат ${rubles(action.amount)} за заказ ${action.order_id}${reason}`;
   }
   return `Отмена заказа ${action.order_id}`;
 }
@@ -261,10 +276,16 @@ const DIMENSIONS = {
   intent: (value) => `намерение: ${value.live} → ${value.shadow}`,
   outcome: (value) => `результат: ${cameTo(value.live)} → ${cameTo(value.shadow)}`,
   cost: (value) =>
-    `стоимость: $${Number(value.live).toFixed(4)} → $${Number(value.shadow).toFixed(4)}` +
-    `${dearer(value.times)}`,
+    `стоимость: ${price(value, "live")} → ${price(value, "shadow")}${dearer(value.times)}`,
   latency: (value) => `задержка: ${value.live} мс → ${value.shadow} мс${dearer(value.times)}`,
 };
+
+/* What a replay and the live turn cost, in roubles. A server started before it said roubles
+   answers in dollars alone, and is read as such. */
+function price(cost, side) {
+  if (cost[`${side}_rub`] === undefined) return `$${Number(cost[side]).toFixed(4)}`;
+  return rubles(cost[`${side}_rub`]);
+}
 
 function dearer(ratio) {
   return ratio ? ` (в ${Number(ratio).toLocaleString("ru-RU")} раза)` : "";
@@ -331,7 +352,7 @@ async function showTicket(ticketId) {
   const facts = document.createElement("p");
   facts.className = "muted";
   const order = summary.order ? summary.order.order_id : "—";
-  facts.textContent = `Этап: ${shown(summary.stage)}. Запрос: ${shown(summary.request)}. Заказ: ${order}.`;
+  facts.textContent = `Этап: ${STAGES[summary.stage] || shown(summary.stage)}. Запрос: ${shown(summary.request)}. Заказ: ${order}.`;
   const advice = document.createElement("p");
   advice.textContent = `Что делать: ${shown(summary.recommended)}`;
   const dialogue = document.createElement("pre");
@@ -406,12 +427,89 @@ async function renderObservability() {
 
 // --- The release ---
 
-function fared(figures) {
-  const turns = counted(figures.turns, "ход", "хода", "ходов");
+function turnsOf(figures) {
+  return counted(figures.turns, "ход", "хода", "ходов");
+}
+
+function fared(who, figures) {
   return (
-    `${figures.variant} — успех ${percent(figures.success)},` +
-    ` эскалации ${percent(figures.escalations)}, ${turns}`
+    `${who}: успех ${percent(figures.success)}, эскалации ${percent(figures.escalations)}` +
+    ` (${turnsOf(figures)})`
   );
+}
+
+/* The last check in numbers: both variants, and when it was. */
+function evidence(look) {
+  const at = look.at ? ` Последняя проверка: ${when(look.at)}.` : "";
+  return `${fared("Кандидат", look.candidate)}; ${fared("стабильный", look.stable)}.${at}`;
+}
+
+/* Why the check took the candidate off: the first word of its reason names the figure. */
+function decided(look, reason) {
+  const against = (figure) =>
+    `${percent(look.candidate[figure])} против ${percent(look.stable[figure])}`;
+  const said = {
+    success: `успех ниже, чем у стабильного: ${against("success")}`,
+    escalations: `эскалаций больше, чем у стабильного: ${against("escalations")}`,
+  };
+  return said[String(reason).split(" ")[0]] || null;
+}
+
+/* What each verdict means, in words. */
+const SAID = {
+  serving: () => "повода откатить нет.",
+  few_turns: (look) =>
+    `выводов нет: у кандидата ${turnsOf(look.candidate)}, у стабильного ${turnsOf(look.stable)}.`,
+  rolled_back: (look) =>
+    `откатил кандидата — ${decided(look, look.reason) || "хуже стабильного"}.`,
+};
+
+function releaseFigures({ flags, traffic }) {
+  const candidate = flags.candidate;
+  const live = traffic.candidate !== null;
+  const pinned = Object.entries(flags.prompts);
+  return [
+    figure("Стабильный вариант", `${traffic.stable_pct} %`, "новых диалогов", "stable"),
+    figure(
+      "Кандидат",
+      live ? `${candidate.traffic_pct} %` : "не обслуживает",
+      live
+        ? `вариант ${candidate.variant}${candidate.raised_at ? ` · с ${when(candidate.raised_at)}` : ""}`
+        : `доля ${candidate.traffic_pct} % — новые диалоги ведёт стабильный вариант`,
+      "candidate"
+    ),
+    figure(
+      "Тень",
+      flags.shadow.enabled ? "включена" : "выключена",
+      `прогоны на варианте ${flags.shadow.variant}`
+    ),
+    figure(
+      "Промпты с закреплённой версией",
+      String(pinned.length),
+      pinned.length
+        ? pinned.map(([id, version]) => `${id} → v${version}`).join(", ")
+        : "нет — каждый промпт идёт с версией, заданной вариантом"
+    ),
+  ];
+}
+
+function autoRollback([seen, serving, raisedAt]) {
+  /* A check older than the moment the candidate was raised tells of an attempt that is over. */
+  const earlier = raisedAt && Date.parse(seen && seen.at) < Date.parse(raisedAt);
+  const look = seen !== null && earlier ? null : seen;
+  const line = tag("span", "line");
+  line.append(tag("span", "label", "Автооткат:"));
+  /* A check that took the candidate off is news even though the candidate is off already. */
+  if (look === null || (look.verdict !== "rolled_back" && !serving)) {
+    line.append(
+      pill(serving ? "запускается" : "неактивен"),
+      serving ? "первая проверка — в течение полминуты." : "кандидат не обслуживает — сравнивать нечего."
+    );
+    return [line];
+  }
+  const [word, kind] = VERDICTS[look.verdict];
+  line.append(pill(word, kind), SAID[look.verdict](look));
+  return [line, tag("span", "line muted evidence", evidence(look))];
 }
 
 async function renderRelease() {
@@ -421,30 +519,9 @@ async function renderRelease() {
   const candidate = flags.candidate;
   const live = traffic.candidate !== null;
 
-  const pinned = Object.entries(flags.prompts);
-  redraw(elements.releaseFigures, [flags, traffic], "releaseFigures", () => [
-    figure("Стабильный вариант", `${traffic.stable_pct} %`, "новых диалогов", "stable"),
-    figure(
-      "Кандидат",
-      live ? `${candidate.traffic_pct} %` : "не служит",
-      live
-        ? `${candidate.variant}${candidate.raised_at ? ` · с ${when(candidate.raised_at)}` : ""}`
-        : "доля 0 %: новые диалоги идут на стабильном",
-      "candidate"
-    ),
-    figure(
-      "Тень",
-      flags.shadow.enabled ? "включена" : "выключена",
-      `прогоны на ${flags.shadow.variant}`
-    ),
-    figure(
-      "Промпты по флагу",
-      String(pinned.length),
-      pinned.length
-        ? pinned.map(([id, version]) => `${id} → v${version}`).join(", ")
-        : "каждый служит то, что назвал вариант"
-    ),
-  ]);
+  redraw(elements.releaseFigures, [flags, traffic], "releaseFigures", () =>
+    releaseFigures({ flags, traffic })
+  );
   redraw(elements.releaseSplit, traffic.stable_pct, "releaseSplit", (stablePct) => {
     const raised = tag("span", "candidate");
     raised.style.width = `${100 - stablePct}%`;
@@ -453,37 +530,29 @@ async function renderRelease() {
     stable.title = `Стабильный вариант: ${stablePct} %`;
     return [stable, raised];
   });
-  redraw(elements.canary, [state.canary, live], "canary", ([look, serving]) => {
-    const line = [tag("span", "label", "Канарейка:")];
-    /* Without a candidate in service nothing is looked at; the last look stays, with its time. */
-    if (look === null) {
-      return line.concat(
-        pill(serving ? "ещё не смотрела" : "не смотрит"),
-        tag("span", "muted", serving ? " первый взгляд — в течение полуминуты" : " кандидат не служит")
-      );
-    }
-    const [word, kind] = VERDICTS[look.verdict];
-    line.push(pill(serving ? word : "не смотрит", serving ? kind : ""));
-    if (!serving) line.push(tag("span", "muted", " кандидат не служит;"));
-    line.push(
-      tag(
-        "span",
-        "",
-        `${fared(look.candidate)}; стабильный — успех ${percent(look.stable.success)},` +
-          ` эскалации ${percent(look.stable.escalations)}.`
-      )
-    );
-    if (look.at) line.push(tag("span", "muted", ` Последний взгляд: ${when(look.at)}.`));
-    return line;
-  });
+  redraw(elements.canary, [state.canary, live, candidate.raised_at], "canary", autoRollback);
 
   /* The controls follow the state, unless the operator is in them. */
   if (document.activeElement !== elements.candidateShare) {
     elements.candidateShare.value = String(live ? candidate.traffic_pct : 0);
   }
   elements.rollbackVariant.disabled = !live;
+  redraw(
+    elements.rollbackCandidateNote,
+    [live, live ? candidate : null],
+    "rollbackCandidateNote",
+    ([serving, raised]) => [
+      tag(
+        "span",
+        "",
+        serving
+          ? `вариант ${raised.variant}, доля ${raised.traffic_pct} %`
+          : "сейчас не обслуживает — откатывать нечего"
+      ),
+    ]
+  );
   redraw(elements.journal, state.events, "journal", (kept) => [
-    table(["Когда", "Что", "Кто", "Подробности"], kept.map(journalRow)),
+    table(["Когда", "Что", "Как", "Подробности"], kept.map(journalRow)),
   ]);
 }
 
@@ -497,7 +566,7 @@ function journalRow(event) {
       ? `откат: ${TARGETS[detail.target] || detail.target}`
       : `флаг: ${FLAGS[detail.key] || detail.key}`
   );
-  cell(tr, WHO[detail.by] || shown(detail.by));
+  cell(tr, HOW[detail.by] || shown(detail.by));
   cell(tr, told(detail));
   return tr;
 }
@@ -508,8 +577,10 @@ function told(detail) {
   const why = detail.reason ? ` Причина: ${detail.reason}.` : "";
   if (detail.target === "variant") {
     const figures = detail.figures;
+    /* With figures the auto-rollback wrote the line, and its reason is in English. */
     if (!figures) return why.trim();
-    return `Успех ${percent(figures.candidate.success)} против ${percent(figures.stable.success)}.`;
+    const said = decided(figures, detail.reason) || "кандидат хуже стабильного";
+    return `${said[0].toUpperCase()}${said.slice(1)}.`;
   }
   if (detail.target === "prompts") {
     return `Все промпты, у которых есть версия ${detail.version}, — на ней.${why}`;
@@ -532,19 +603,21 @@ function rolledBack(rolled) {
   if (rolled.target === "variant") {
     const was = served !== null && served.traffic.candidate !== null;
     return was
-      ? `Вариант ${served.flags.candidate.variant} выведен из обслуживания:` +
-        " его диалоги идут на стабильном со следующего хода."
+      ? `Кандидат ${served.flags.candidate.variant} больше не обслуживает:` +
+        " его диалоги дальше ведёт стабильный вариант."
       : "Откатывать нечего: кандидат не обслуживался.";
   }
   if (rolled.target === "prompts") {
-    return `Промпты, у которых есть версия ${rolled.to}, снова служат с неё.`;
+    return `Промпты, у которых есть версия ${rolled.to}, переведены на неё.`;
   }
   if (rolled.moved.length === 0) {
-    return "Откатывать нечего: каждый документ уже служит с этой версии.";
+    return rolled.to === "previous"
+      ? "Откатывать нечего: у каждого документа только одна версия."
+      : `Откатывать нечего: все документы, у которых есть версия ${rolled.to}, уже на ней.`;
   }
-  const from = rolled.to === "previous" ? "с предыдущей версии" : `с версии ${rolled.to}`;
+  const where = rolled.to === "previous" ? "предыдущую версию" : `версию ${rolled.to}`;
   const documents = rolled.moved.map(([docId]) => docId).join(", ");
-  return `База знаний снова служит ${from} в документах: ${documents}.`;
+  return `Документы переведены на ${where}: ${documents}.`;
 }
 
 elements.raiseCandidate.addEventListener("click", () => {
@@ -634,7 +707,11 @@ function versionChoice(prompt) {
         }),
       () =>
         select.value === ""
-          ? `Промпт ${prompt.id} отдан варианту: служит то, что назвал он.`
+          ? `Промпт ${prompt.id} снова работает на ${
+              (prompt.pins || {}).stable === undefined
+                ? "последней версии"
+                : "версии, заданной вариантом"
+            }.`
           : `Промпт ${prompt.id} закреплён на версии ${select.value}.`
     )
   );
@@ -652,7 +729,7 @@ function promptRow(prompt) {
   );
   tr.append(versions);
   cell(tr, `v${prompt.active}`);
-  cell(tr, PINNED_BY[prompt.pinned_by] || "ничем: последняя версия");
+  cell(tr, PINNED_BY[prompt.pinned_by] || "ничем: берётся последняя версия");
   tr.append(versionChoice(prompt));
   return tr;
 }
@@ -660,10 +737,13 @@ function promptRow(prompt) {
 async function renderVersions() {
   const versions = await call("/admin/versions");
   redraw(elements.promptVersions, versions.prompts, "promptVersions", (kept) => [
-    table(["Промпт", "Версии", "Служит", "Что закрепило", "Перевести на"], kept.map(promptRow)),
+    table(
+      ["Промпт", "Версии", "Рабочая версия", "Чем закреплено", "Перевести на"],
+      kept.map(promptRow)
+    ),
   ]);
   redraw(elements.indexVersions, versions.index, "indexVersions", (kept) => [
-    table(["Документ", "Версии", "Активна с", "Кем"], indexRows(kept)),
+    table(["Документ", "Версии", "Активна с", "Как"], indexRows(kept)),
   ]);
   redraw(elements.variants, versions.variants, "variants", (kept) => [
     table(
@@ -681,9 +761,12 @@ async function renderVersions() {
   const documents = Array.from(new Set(versions.index.map((row) => String(row.version)))).sort();
   fill(
     elements.indexVersion,
-    [["previous", "предыдущая версия"], ...documents.map((version) => [version, `версия ${version}`])],
+    [["previous", "предыдущая версия (у каждого документа своя)"], ...documents.map((version) => [version, `версия ${version}`])],
     "previous"
   );
+  /* The buttons follow their lists: off while there is nothing to choose from. */
+  elements.rollbackPrompts.disabled = !elements.promptsVersion.options.length;
+  elements.rollbackIndex.disabled = !elements.indexVersion.options.length;
 }
 
 elements.reindex.addEventListener("click", () =>

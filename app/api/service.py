@@ -41,13 +41,23 @@ class Turn:
     source: AsyncIterator[Event]
     lock: ConversationLock
     conversation_id: str
+    #: Roubles for a dollar: the interface reads what the turn cost in roubles.
+    rub_per_usd: float
 
     async def events(self) -> AsyncIterator[Event]:
         try:
             async for event in self.source:
-                yield event
+                yield _in_roubles(event, self.rub_per_usd)
         finally:
             await self.lock.release(self.conversation_id)
+
+
+def _in_roubles(event: Event, rub_per_usd: float) -> Event:
+    """The end of a turn says its cost in roubles as well: the ledger keeps dollars, people read
+    roubles. A turn that ran no model says nothing in dollars, and costs nothing."""
+    if event.type != "done":
+        return event
+    return Event("done", {**event.data, "cost_rub": event.data.get("cost_usd", 0.0) * rub_per_usd})
 
 
 class ChatService:
@@ -115,7 +125,12 @@ class ChatService:
             if conversation.status == "escalated":
                 ticket = await self.context.store.open_ticket(conversation_id)
                 if ticket is not None:
-                    return Turn(self._receipt(conversation, text, ticket), self.context.lock, key)
+                    return Turn(
+                        self._receipt(conversation, text, ticket),
+                        self.context.lock,
+                        key,
+                        rub_per_usd=self.context.pricing.rub_per_usd,
+                    )
                 # Nobody is holding the dialogue any more: the bot takes it back.
                 await self.context.store.set_scenario(conversation_id, None, status="active")
                 conversation.status = "active"
@@ -135,6 +150,7 @@ class ChatService:
                 self.context.orchestrator.run(conversation, text, release=release, fresh=fresh),
                 self.context.lock,
                 key,
+                rub_per_usd=self.context.pricing.rub_per_usd,
             )
         except BaseException:
             await self.context.lock.release(key)

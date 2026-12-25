@@ -16,10 +16,11 @@ from app.llm.client import OpenAiCompatibleLlm
 from app.llm.pricing import ModelPrice, Pricing
 from app.llm.types import ChatMessage, ModelRole, ModelSpec
 
-#: One unit of each token kind costs a recognisable amount.
+#: One unit of each token kind costs a recognisable amount; 80 roubles make a dollar.
 PRICING = Pricing(
     {"deepseek-flash": ModelPrice(input_cache_hit=1.0, input_cache_miss=10.0, output=100.0)},
     default=ModelPrice(input_cache_hit=1000.0, input_cache_miss=1000.0, output=1000.0),
+    rub_per_usd=80.0,
 )
 FLASH = ModelSpec("deepseek", "deepseek-flash")
 MODELS: dict[ModelRole, ModelSpec] = {"router": FLASH, "answer": FLASH}

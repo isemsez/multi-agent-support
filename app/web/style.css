@@ -261,8 +261,12 @@ button.small { padding: 5px 10px; font-size: 13px; }
 .split .stable { flex: 1; background: var(--accent); }
 .split .candidate { width: 0; background: var(--warn); }
 
+/* The auto-rollback: what it is doing, and on what figures, each on a line of its own. */
 .canary { margin: 0 0 14px; font-size: 14px; }
-.canary .label { color: var(--muted); margin-right: 8px; }
+.canary .line { display: block; }
+.canary .label { color: var(--muted); margin-right: 6px; }
+.canary .status { margin-right: 6px; }
+.canary .evidence { font-size: 13px; }
 
 .fields { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 14px; }
 .fields input[type="number"] { width: 6.5em; }
@@ -273,6 +277,10 @@ button.small { padding: 5px 10px; font-size: 13px; }
 .chip { font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; font-variant-numeric: tabular-nums; }
 .chip.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
 td select { padding: 4px 8px; font-size: 13px; }
+
+/* A rollback: one row for each target — what is taken back, to what, and its button. */
+.rollbacks .hint { display: block; font-size: 13px; color: var(--muted); }
+.rollbacks td:last-child { text-align: right; white-space: nowrap; }
 
 .status.danger { color: #b42318; border-color: #fecdca; background: #fef3f2; }
 

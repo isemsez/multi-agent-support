@@ -16,7 +16,7 @@ from app.rollout.shadow import ShadowQueue, ShadowTurn
 from app.rollout.variants import Variants
 from app.state.redis import FlagCache
 from tests.helpers import ADMIN_TOKEN, ServiceRouter, sse_events
-from tests.integration.api.conftest import ADMIN, Api
+from tests.integration.api.conftest import ADMIN, RATE, Api
 from tests.integration.orchestrator.conftest import routes
 
 pytestmark = pytest.mark.integration
@@ -253,7 +253,10 @@ async def test_the_shadow_shows_its_switch_its_queue_and_what_came_of_the_replay
         first,
         status="done",
         candidate=compared.model_dump(mode="json", exclude_none=True),
-        diff={"outcome": {"live": {"outcome": "clarified"}, "shadow": {"outcome": "escalated"}}},
+        diff={
+            "outcome": {"live": {"outcome": "clarified"}, "shadow": {"outcome": "escalated"}},
+            "cost": {"live": 0.001, "shadow": 0.002, "times": 2.0},
+        },
     )
     skipped = ShadowTurn(
         result="skipped", variant="candidate", reason="the scenario is closed here"
@@ -270,11 +273,19 @@ async def test_the_shadow_shows_its_switch_its_queue_and_what_came_of_the_replay
         "skipped": 1,
         "failed": 0,
         "differing": 1,
-        "dimensions": {"outcome": 1},
+        "dimensions": {"outcome": 1, "cost": 1},
     }
     assert [run["turn_no"] for run in shown["runs"]] == [2, 1]  # the latest first
     assert shown["runs"][1]["live"]["variant"] == "stable"
     assert shown["runs"][1]["diff"]["outcome"]["shadow"]["outcome"] == "escalated"
+    # The record keeps dollars; the console reads roubles next to them.
+    assert shown["runs"][1]["diff"]["cost"] == {
+        "live": 0.001,
+        "shadow": 0.002,
+        "times": 2.0,
+        "live_rub": 0.001 * RATE,
+        "shadow_rub": 0.002 * RATE,
+    }
     assert shown["runs"][0]["candidate"]["reason"] == "the scenario is closed here"
 
 

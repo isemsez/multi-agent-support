@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Пульт оператора — служба поддержки</title>
+  <title>Интерфейс оператора — служба поддержки</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <strong>Пульт оператора</strong>
+      <strong>Интерфейс оператора</strong>
       <span class="muted">одобрения, обращения, релиз, сбои в сервисах</span>
     </div>
     <form id="sign-in" class="controls">
@@ -24,32 +24,50 @@
 
     <section id="release-section">
       <h2>Релиз</h2>
-      <p class="muted">Какой вариант служит и какая доля новых диалогов достаётся кандидату. Канарейка смотрит на ходы кандидата, пока он служит, и откатывает его, если он делает хуже стабильного.</p>
+      <p class="muted">Какой вариант сейчас отвечает клиентам и какая доля новых диалогов обслуживается кандидатом. Пока кандидат обслуживает клиентов, система автоотката каждые полминуты сравнивает его ходы с ходами стабильного варианта и откатывает, если у него доля успешных ходов меньше или доля эскалаций больше на 10 процентных пунктов, и это не объясняется случайностью. Вывод делается, когда у каждого не меньше 20 ходов.</p>
       <div id="release-figures" class="figures"></div>
       <div id="release-split" class="split"></div>
-      <p id="canary" class="canary"></p>
+      <div id="canary" class="canary"></div>
       <div class="fields">
         <label for="candidate-share">Доля кандидата, %</label>
         <input id="candidate-share" type="number" min="0" max="100" size="4">
         <button id="raise-candidate" type="button" class="small">Применить</button>
       </div>
-      <h3>Откат одной командой</h3>
+      <h3>Откат</h3>
+      <p class="muted">Возвращает назад кандидата, промпты или базу знаний. Причина одна для всех трёх кнопок и записывается в журнал вместе с откатом.</p>
       <div class="fields">
         <label for="rollback-reason">Причина</label>
-        <input id="rollback-reason" placeholder="Пойдёт в журнал" maxlength="500" size="30">
-        <button type="button" class="small" data-rollback="variant">Откатить вариант</button>
-        <select id="prompts-version" aria-label="Версия промптов"></select>
-        <button type="button" class="small" data-rollback="prompts">Промпты — на версию</button>
-        <select id="index-version" aria-label="Версия базы знаний"></select>
-        <button type="button" class="small" data-rollback="index">База знаний — на версию</button>
+        <input id="rollback-reason" placeholder="Почему откатываете" maxlength="500" size="40">
       </div>
+      <table class="rollbacks">
+        <thead>
+          <tr><th>Что откатываем</th><th>На что</th><th></th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Кандидат</strong><span id="rollback-candidate-note" class="hint"></span></td>
+            <td>стабильный вариант — он продолжит и диалоги, начатые на кандидате</td>
+            <td><button type="button" class="small" data-rollback="variant">Откатить кандидата</button></td>
+          </tr>
+          <tr>
+            <td><strong>Промпты</strong><span class="hint">все, у которых есть выбранная версия</span></td>
+            <td><select id="prompts-version" aria-label="На какую версию откатить промпты"></select></td>
+            <td><button type="button" class="small" data-rollback="prompts" disabled>Откатить промпты</button></td>
+          </tr>
+          <tr>
+            <td><strong>База знаний</strong><span class="hint">все документы, у которых есть выбранная версия</span></td>
+            <td><select id="index-version" aria-label="На какую версию откатить базу знаний"></select></td>
+            <td><button type="button" class="small" data-rollback="index" disabled>Откатить базу знаний</button></td>
+          </tr>
+        </tbody>
+      </table>
       <h3>Журнал изменений</h3>
       <div id="journal"></div>
     </section>
 
     <section id="versions-section">
       <h2>Версии</h2>
-      <p class="muted">Какая версия каждого промпта служит и что её закрепило: вариант или флаг. В строке промпта его можно закрепить на другой версии или отдать варианту. База знаний — по документам.</p>
+      <p class="muted">Какая версия каждого промпта работает сейчас и чем она закреплена: вариантом, вручную или ничем — тогда берётся последняя. В строке промпта версию можно сменить или вернуть варианту. База знаний — по документам.</p>
       <div id="prompt-versions"></div>
       <h3>База знаний</h3>
       <div id="index-versions"></div>
@@ -79,8 +97,8 @@
     </section>
 
     <section id="chaos-section">
-      <h2>Сбои в сервисах</h2>
-      <p class="muted">Подставные сервисы заказов и возвратов отказывают по правилу: ошибка, таймаут или задержка. Правило можно ограничить одним заказом и числом срабатываний; сработав положенное число раз, оно снимается само.</p>
+      <h2>Имитация сбоев в сервисах</h2>
+      <p class="muted">Сбой вносится не в сам бот, а в подставные сервисы заказов и возвратов: они отказывают по правилу — ошибка, таймаут или задержка. Правило можно ограничить одним заказом и числом срабатываний; сработав положенное число раз, оно снимается само.</p>
       <form id="chaos-form" class="fields">
         <select id="chaos-service" aria-label="Сервис"></select>
         <select id="chaos-target" aria-label="Операция"></select>
@@ -100,6 +118,7 @@
     </section>
   </main>
 
+  <script src="/static/money.js"></script>
   <script src="/static/admin.js"></script>
 </body>
 </html>

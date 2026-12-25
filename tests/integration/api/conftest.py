@@ -15,6 +15,7 @@ from redis.asyncio import Redis
 
 from app.config import Settings
 from app.context import AppContext
+from app.llm.pricing import ModelPrice, Pricing
 from app.main import create_app
 from app.state.redis import ConversationLock, RateLimiter
 from tests.helpers import ANYA, Sse, asgi_client, parse_sse
@@ -29,6 +30,7 @@ from tests.integration.orchestrator.conftest import (
 
 __all__ = [
     "ADMIN",
+    "RATE",
     "START",
     "Api",
     "Harness",
@@ -41,6 +43,8 @@ __all__ = [
 ]
 
 ADMIN = {"X-Admin-Token": "test-admin-token"}
+#: Roubles for a dollar, round for the eye: the interface shows what a turn cost at this rate.
+RATE = 80.0
 
 
 @dataclass
@@ -95,6 +99,7 @@ async def api(harness: Harness, redis_client: Redis, test_db_url: str) -> AsyncI
         limiter=RateLimiter(redis_client),
         lock=ConversationLock(redis_client),
         llm=harness.llm,
+        pricing=Pricing({}, ModelPrice(0.0, 0.0, 0.0), rub_per_usd=RATE),
         tools=harness.tools,
         embedder=runtime.embedder,
         prompts=runtime.prompts,
