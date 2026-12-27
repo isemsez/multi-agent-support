@@ -1,4 +1,4 @@
-"""Action: slots from the text, and the reading of an answer that the rules found unclear."""
+"""Action: слоты из текста и чтение ответа, который правила сочли неясным."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from app.orchestrator.rules import ORDER_ID, extract_amount, extract_order_id, r
 from app.orchestrator.state import Confirmation, HistoryMessage, Intent, PendingAction, Slots
 from app.prompts import PromptRegistry
 
-#: An answer the model is not sure about is not an answer.
+#: Ответ, в котором модель не уверена, — не ответ.
 MIN_READING_CONFIDENCE = 0.7
 REASON_LENGTH = 200
 
@@ -29,12 +29,13 @@ class ConfirmationReading(BaseModel):
     confidence: float = Field(ge=0, le=1)
 
 
-#: A reason is said in words: a number, a yes or a no is not one.
+#: Причина выражается словами: число, «да» или «нет» — не причина.
 NOT_A_REASON = re.compile(r"\d+|да|нет|ok|yes|no", re.IGNORECASE)
 
 
 def spoken_reason(text: str) -> str | None:
-    """The message as a reason, without the order it may name; `None` when nothing is left."""
+    """Сообщение как причина, без заказа, который оно
+    может называть; `None`, если ничего не осталось."""
     cleaned = ORDER_ID.sub("", text).strip(" ,.;:–—")
     if len(cleaned) < 4 or NOT_A_REASON.fullmatch(cleaned):
         return None
@@ -55,9 +56,9 @@ class ActionAgent:
         *,
         answering: bool = False,
     ) -> Slots:
-        """Patterns first, always. Only the reason of a refund needs the model.
+        """Сначала шаблоны, всегда. Модель нужна только для причины возврата.
 
-        `answering` says that the text is an answer to the question about the reason.
+        `answering` говорит, что текст — ответ на вопрос о причине.
         """
         found = {"order_id": extract_order_id(text), "amount": extract_amount(text)}
         filled = slots.model_copy(
@@ -74,14 +75,14 @@ class ActionAgent:
                 prompt_id=f"action.extract_slots@{prompt.version}",
             )
         except LlmError:
-            # Without a model, the words said in answer to the question are the reason.
+            # Без модели причиной становятся слова, сказанные в ответ на вопрос.
             spoken = spoken_reason(text) if answering else None
             return filled.model_copy(update={"reason": spoken})
         reason = extracted.reason.strip() if extracted.reason else ""
         return filled.model_copy(update={"reason": reason[:REASON_LENGTH] or None})
 
     async def read_confirmation(self, text: str, pending: PendingAction) -> Confirmation:
-        """Rules first; the model only when they could not tell, and never against them."""
+        """Сначала правила; модель — только когда те не смогли решить, и никогда им вопреки."""
         by_rules = read_confirmation(text, pending)
         if by_rules is not None:
             return by_rules

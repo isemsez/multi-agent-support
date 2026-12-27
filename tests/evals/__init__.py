@@ -1,1 +1,1 @@
-"""Tests of the eval harness: the golden set, the checks, the figures, the judge, a whole run."""
+"""Тесты стенда оценок: golden set, проверки, цифры, судья, целый прогон."""

@@ -1,5 +1,5 @@
-# Dashboards of the bot, loaded from infra/grafana/dashboards at start and every 30 seconds.
-# To change one: edit the JSON (or `uv run python scripts/build_dashboard.py`) and wait.
+# Дашборды бота — загружаются из infra/grafana/dashboards при старте и каждые 30 секунд. Чтобы
+# изменить дашборд: правьте JSON (или `uv run python scripts/build_dashboard.py`) и подождите.
 apiVersion: 1
 
 providers:

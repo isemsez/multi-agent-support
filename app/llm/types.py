@@ -1,4 +1,4 @@
-"""Shared types of the LLM layer: messages, usage, model roles and the client protocol."""
+"""Общие типы слоя LLM: сообщения, usage, роли моделей и протокол клиента."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from app.config import Settings
 
 ChatRole = Literal["system", "user", "assistant"]
 
-#: A role picks the model, so variants and experiments swap models without touching the agents.
+#: Роль выбирает модель, поэтому варианты и эксперименты подменяют модели, не трогая агентов.
 ModelRole = Literal["router", "slot", "groundedness", "answer", "judge", "summary"]
 
 
@@ -24,7 +24,7 @@ class ChatMessage(TypedDict):
 
 @dataclass(frozen=True, slots=True)
 class ModelSpec:
-    """The endpoint family and the model name behind a role."""
+    """Семейство эндпоинтов и имя модели за ролью."""
 
     provider: str
     model: str
@@ -57,9 +57,9 @@ class LlmResult:
     latency_ms: int
     cost_usd: float
     finish_reason: str | None = None
-    #: The provider reported no usage, so the tokens were estimated from the text length.
+    #: Провайдер не сообщил usage, поэтому токены оценены по длине текста.
     usage_estimated: bool = False
-    #: Served by the replay cache of the eval runner, not by the model.
+    #: Ответ обслужен кэшем повторов стенда, а не моделью.
     from_cache: bool = False
 
 
@@ -69,13 +69,13 @@ class StreamChunk:
     usage: Usage | None = None
     finish_reason: str | None = None
     usage_estimated: bool = False
-    #: Set on the final chunk together with the usage.
+    #: Ставится на последнем куске вместе с usage.
     cost_usd: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
 class LlmCallRecord:
-    """One model call as turn statistics and the call budget see it."""
+    """Один вызов модели, как его видят статистика ходов и бюджет вызовов."""
 
     role: ModelRole
     model: str
@@ -86,21 +86,22 @@ class LlmCallRecord:
     latency_ms: int
     streamed: bool = False
     error: str | None = None
-    #: What the model saw and said. Only the trace gets them, redacted; statistics never do.
+    #: Что модель видела и говорила. Это получает только
+    #: трейс, в маскированном виде; статистика — никогда.
     input_text: str = ""
     output_text: str = ""
 
 
 class LlmError(Exception):
-    """The model produced no usable answer; the orchestrator falls back."""
+    """Модель не дала пригодного ответа; оркестратор переходит к запасному пути."""
 
 
 class LlmUnavailableError(LlmError):
-    """Timeout, connection failure or exhausted retries on 429/5xx."""
+    """Тайм-аут, неудача соединения или исчерпанные повторы при 429/5xx."""
 
 
 class LlmRejectedError(LlmError):
-    """The endpoint refused the request itself: bad request, authentication, unknown model."""
+    """Эндпоинт отказал самому запросу: плохой запрос, аутентификация, неизвестная модель."""
 
     def __init__(self, message: str, status_code: int | None = None) -> None:
         super().__init__(message)
@@ -108,7 +109,7 @@ class LlmRejectedError(LlmError):
 
 
 class LlmBudgetError(LlmError):
-    """The per-turn limit on model calls is reached."""
+    """Достигнут лимит вызовов модели на один ход."""
 
 
 T = TypeVar("T", bound=BaseModel)
@@ -118,9 +119,9 @@ class LlmClient(Protocol):
     def model_for(self, role: ModelRole) -> ModelSpec: ...
 
     def bound(self, models: Mapping[ModelRole, ModelSpec]) -> Self:
-        """The same client with other models behind these roles; the rest stays as it is.
+        """Тот же клиент с другими моделями за этими ролями; остальное остаётся как было.
 
-        A variant names models per role. What is bound owns nothing that has to be closed.
+        Вариант называет модели по ролям. Привязанное не владеет ничем, что нужно закрывать.
         """
         ...
 
@@ -157,8 +158,8 @@ class LlmClient(Protocol):
     ) -> T: ...
 
 
-# Russian prose runs at about three characters per token.
-# Used only when a provider reports no usage.
+# Русский текст идёт примерно по три символа на токен.
+# Используется, только когда провайдер не сообщил usage.
 CHARS_PER_TOKEN = 3
 
 
@@ -166,28 +167,31 @@ def estimate_tokens(text: str) -> int:
     return max(1, round(len(text) / CHARS_PER_TOKEN)) if text else 0
 
 
-#: Mark on the record of a stream the consumer stopped reading.
+#: Пометка на записи о потоке, который потребитель перестал читать.
 ABANDONED = "stream abandoned by the consumer"
 
 _TOKEN = re.compile(r"\S+\s*")
 
 
 def stream_tokens(text: str) -> list[str]:
-    """Word-sized pieces: how a fake or a replayed answer is split into stream chunks."""
+    """Куски размером со слово: так подставная модель
+    или повторённый ответ режется на куски потока."""
     return _TOKEN.findall(text)
 
 
 def transcript(messages: Sequence[ChatMessage]) -> str:
-    """What a model was sent, one line per message: the form the trace shows it in."""
+    """Что было отправлено модели, по строке на сообщение: в таком виде это показывает трейс."""
     return "\n".join(f"{message['role']}: {message['content']}" for message in messages)
 
 
 def user_text(messages: Sequence[ChatMessage]) -> str:
-    """Everything the customer said, joined: the text keyword rules and logs match against."""
+    """Всё, что сказал клиент, соединённое вместе: по этому
+    тексту сопоставляются правила по ключевым словам и логи."""
     return "\n".join(message["content"] for message in messages if message["role"] == "user")
 
 
-#: What a variant may call a model by. A name points at the settings, so an id is written once.
+#: Чем вариант может называть модель. Имя указывает на
+#: настройки, поэтому идентификатор пишется один раз.
 ModelAlias = Literal["small", "large", "local"]
 
 
@@ -195,7 +199,7 @@ def model_aliases(settings: Settings) -> dict[str, ModelSpec]:
     small = ModelSpec("deepseek", settings.model_small)
     large = ModelSpec("deepseek", settings.model_large)
     aliases: dict[str, ModelSpec] = {"small": small, "large": large}
-    # Without a local model there is no such name to call a model by.
+    # Без локальной модели такого имени вызывать нечего.
     if settings.local_small_model:
         aliases["local"] = ModelSpec("ollama", settings.local_small_model)
     return aliases
@@ -204,7 +208,7 @@ def model_aliases(settings: Settings) -> dict[str, ModelSpec]:
 def default_models(
     settings: Settings, *, router: ModelSpec | None = None
 ) -> dict[ModelRole, ModelSpec]:
-    """Cheap models classify and check, the strong model answers and judges."""
+    """Дешёвые модели классифицируют и проверяют, сильная отвечает и судит."""
     small = ModelSpec("deepseek", settings.model_small)
     large = ModelSpec("deepseek", settings.model_large)
     models: dict[ModelRole, ModelSpec] = {

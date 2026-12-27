@@ -1,4 +1,5 @@
-"""Runtime: everything a node may touch. The application builds one at startup, tests from fakes."""
+"""Runtime: всё, к чему может прикоснуться узел. Приложение
+собирает его при запуске, тесты — из подставных моделей."""
 
 from __future__ import annotations
 
@@ -23,25 +24,25 @@ from app.rag.embeddings import Embedder
 from app.state.db import Database
 from app.state.repositories import Store
 
-#: How long an operator has to decide on an irreversible action.
+#: Сколько времени у оператора есть, чтобы решить судьбу необратимого действия.
 APPROVAL_TTL = timedelta(hours=24)
 ROLES = frozenset(get_args(ModelRole))
-#: What tells two variants apart for the agents: its models and its prompt versions.
+#: Что отличает для агентов один вариант от другого: его модели и его версии промптов.
 VariantKey = tuple[tuple[tuple[str, str], ...], tuple[tuple[str, int], ...]]
-#: Hears of every customer turn that ran to its end, with what went into it. The rollout
-#: module listens, to run the turn again behind the scenes; nothing else does.
+#: Узнаёт о каждом ходе клиента, дошедшем до конца, и о том, что в него вошло.
+#: Слушает только модуль внедрения, чтобы провести ход заново в тени; больше никто.
 AfterTurn = Callable[[TurnDone], Awaitable[None]]
 
 log = structlog.get_logger(__name__)
 
 
 class ReleaseError(ValueError):
-    """The variant names a role, a model or a prompt version that is not there."""
+    """Вариант называет роль, модель или версию промпта, которых нет."""
 
 
 @dataclass(frozen=True, slots=True)
 class Agents:
-    """The three agents as one variant fixes them: behind its models, at its prompt versions."""
+    """Три агента так, как их закрепляет вариант: его модели, его версии промптов."""
 
     router: RouterAgent
     knowledge: KnowledgeAgent
@@ -65,9 +66,9 @@ class Runtime:
     prompts: PromptRegistry
     now: Callable[[], datetime] = utc_now
     approval_ttl: timedelta = APPROVAL_TTL
-    #: Spans and counters. Tests leave it off; the application wires the real one.
+    #: Спаны и счётчики. Тесты оставляют его выключенным; приложение подключает настоящий.
     obs: Observability = field(default_factory=lambda: OFF)
-    #: What a variant may call a model by. Empty means: as the settings name them.
+    #: Как вариант может называть модель. Пусто значит: как их называют настройки.
     aliases: Mapping[str, ModelSpec] = field(default_factory=dict)
     after_turn: AfterTurn | None = None
 
@@ -78,7 +79,8 @@ class Runtime:
         self._by_variant: dict[VariantKey, Agents] = {}
 
     async def report(self, done: TurnDone) -> None:
-        """Tell whoever listens of a finished turn. A turn must survive a listener that cannot."""
+        """Сообщить слушающим о завершённом ходе. Ход должен
+        пережить и слушателя, у которого не получилось."""
         if self.after_turn is None:
             return
         try:
@@ -87,10 +89,11 @@ class Runtime:
             log.exception("turn.report_failed", conversation_id=done.input.session.conversation_id)
 
     def agents(self, release: Release) -> Agents:
-        """The agents as the variant of this turn fixes them.
+        """Агенты так, как их задаёт вариант этого хода.
 
-        Its models sit behind the roles it names and its versions of the prompts it names. A
-        variant that names nothing gets the agents of every conversation, which are built once.
+        Его модели стоят за ролями, которые он называет, а его версии промптов —
+        за промптами, которые он называет. Вариант, который ничего не называет,
+        получает агентов, общих для всех диалогов; они собраны один раз.
         """
         if not release.models and not release.prompts:
             return self._default
@@ -107,7 +110,7 @@ class Runtime:
         return built
 
     def _models(self, release: Release) -> dict[ModelRole, ModelSpec]:
-        """The models of the variant, by role. What is missing is said here, before a turn."""
+        """Модели варианта по ролям. О том, чего не хватает, говорится здесь, до хода."""
         unknown = [
             f"{prompt_id} v{version}"
             for prompt_id, version in release.prompts.items()

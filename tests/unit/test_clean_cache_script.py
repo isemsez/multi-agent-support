@@ -1,4 +1,4 @@
-"""The cache cleaner drops the caches and nothing that guards a request."""
+"""Очиститель кэша удаляет кэши и ничего из того, что охраняет запрос."""
 
 from __future__ import annotations
 
@@ -10,7 +10,8 @@ from scripts.clean_cache import ANSWERS, drop, drop_answers
 
 
 class Redis:
-    """What the cleaner needs of Redis: the keys it has, scanned by pattern, deleted in batches."""
+    """Что очистителю нужно от Redis: ключи, которые у него
+    есть, со сканированием по шаблону и удалением партиями."""
 
     def __init__(self, keys: Sequence[str]) -> None:
         self.keys = set(keys)

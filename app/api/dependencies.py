@@ -1,4 +1,4 @@
-"""What every route may ask for: the shared objects, the service, the administrator's token."""
+"""Что может запросить каждый маршрут: общие объекты, сервис, токен администратора."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def get_service(request: Request) -> ChatService:
 
 
 def client_ip(request: Request) -> str | None:
-    """Who is talking. Behind a proxy the first forwarded address is the customer's."""
+    """Кто говорит. За прокси первый переданный адрес — адрес клиента."""
     forwarded = request.headers.get("x-forwarded-for")
     if forwarded:
         return forwarded.split(",")[0].strip()[:64] or None
@@ -33,7 +33,7 @@ def client_ip(request: Request) -> str | None:
 
 
 def require_admin(request: Request, context: Annotated[AppContext, Depends(get_context)]) -> str:
-    """The admin routes exist only with the feature on, and answer only to the token."""
+    """Admin-маршруты существуют, только когда функция включена, и отвечают только по токену."""
     settings = context.settings
     token = settings.admin_token.get_secret_value() if settings.admin_token else None
     if not settings.admin_enabled or not token:

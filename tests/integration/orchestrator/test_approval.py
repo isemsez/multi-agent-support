@@ -1,4 +1,4 @@
-"""The variant that needs an operator: nothing irreversible runs before a person approves it."""
+"""Вариант, требующий оператора: ничего необратимого не выполняется, пока человек не одобрит это."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ pytestmark = pytest.mark.integration
 
 
 def approval_id_of(harness: Harness) -> str:
-    """The approval the scenario waits for, whichever turn asked for it."""
+    """Одобрение, которого ждёт сценарий, — каким бы ходом его ни запросили."""
     for events in harness.turns:
         question = question_of(events)
         if question is not None and question["approval_id"]:
@@ -49,10 +49,10 @@ async def test_the_operator_must_approve_before_the_action_runs(
     assert waiting[0].action["amount"] == 7990.0
     assert await harness.refund_allowed() is True
 
-    # A message from the customer meanwhile is passed on, not read as an answer.
+    # Сообщение клиента тем временем передаётся дальше, а не читается как ответ.
     events = await harness.send("Очень жду")
 
-    # The turn ends with the same question, worded for the comment that was just passed on.
+    # Ход кончается тем же вопросом: его сформулировали под только что переданный комментарий.
     asked = question_of(events)
     assert asked is not None and asked["text"] == texts.COMMENT_PASSED
     assert (await harness.history())[-1] == ("assistant", texts.COMMENT_PASSED, "question")
@@ -88,7 +88,7 @@ async def test_a_rejection_by_the_operator_cancels_the_action(
     assert done_of(events)["outcome"] == "declined"
     assert await harness.refund_allowed() is True
     assert (await harness.saved()).current_scenario_id is None
-    # The decision is the operator's turn: no customer message is invented for it.
+    # Решение — ход оператора: сообщение клиента для него не выдумывается.
     assert (await harness.history())[:-1] == before
     assert (await harness.history())[-1][0] == "assistant"
 

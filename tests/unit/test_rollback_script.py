@@ -1,4 +1,4 @@
-"""The command that takes a release back, as the Makefile calls it."""
+"""Команда, откатывающая релиз; так её вызывает Makefile."""
 
 from __future__ import annotations
 

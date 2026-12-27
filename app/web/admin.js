@@ -1,5 +1,5 @@
-/* The operator's console: the rollout as it stands, approvals waiting for a decision, the
-   tickets of escalations, and the faults put into the services. */
+/* Интерфейс оператора: текущее состояние внедрения, заявки на одобрение в
+   ожидании решения, тикеты эскалаций и сбои, которые включили в сервисах. */
 
 "use strict";
 
@@ -29,7 +29,7 @@ const WAITING = {
   operator: "ждёт решения оператора",
   failure_choice: "ждёт выбора при сбое",
 };
-/* Where the dialogue stood when it was handed over: the stage of its scenario, in words. */
+/* Где стоял диалог в момент передачи оператору: этап его сценария, словами. */
 const STAGES = {
   classifying: "определение запроса",
   retrieving: "поиск в базе знаний",
@@ -47,7 +47,7 @@ const STAGES = {
 const FLAGS = { candidate: "кандидат", shadow: "тень", prompts: "промпты" };
 const TARGETS = { variant: "кандидат", prompts: "промпты", index: "база знаний" };
 const HOW = { admin: "вручную", canary: "автоматически" };
-/* What the auto-rollback is doing, and how it is shown. */
+/* Что делает автооткат и как это показано. */
 const VERDICTS = {
   serving: ["следит", "ok"],
   few_turns: ["мало ходов", "waiting"],
@@ -102,9 +102,10 @@ const elements = {
 
 let token = localStorage.getItem(TOKEN_STORAGE) || "";
 let timer = null;
-/* What was drawn last time, by element. The page is touched only when the answer has changed. */
+/* Что было нарисовано в прошлый раз, по элементам.
+   Страница меняется, только когда ответ изменился. */
 const drawn = {};
-/* The last answers, for the controls that are built from them. */
+/* Последние ответы сервера — для элементов управления, которые из них строятся. */
 let served = null;
 let faults = null;
 
@@ -134,7 +135,7 @@ function flash(text, failed = false) {
   elements.flash.classList.toggle("error", failed);
 }
 
-/* One change made from the console: asked for, said of, and everything is drawn again. */
+/* Одно изменение из консоли: запрос отправлен, о результате сказано, всё перерисовано. */
 async function act(request, said) {
   try {
     const result = await request();
@@ -196,7 +197,7 @@ function describe(action) {
   return `Отмена заказа ${action.order_id}`;
 }
 
-/* Draw `node` from `data` when the answer has changed since the last time it was drawn. */
+/* Рисовать `node` из `data`, когда ответ изменился с последней отрисовки. */
 function redraw(node, data, what, build) {
   const fingerprint = JSON.stringify(data);
   if (fingerprint === drawn[what] && node.childElementCount) return;
@@ -204,7 +205,7 @@ function redraw(node, data, what, build) {
   node.replaceChildren(...build(data));
 }
 
-/* A number with a noun that agrees with it: 1 ход, 2 хода, 5 ходов. */
+/* Число с существительным, которое с ним согласуется: 1 ход, 2 хода, 5 ходов. */
 function counted(number, one, few, many) {
   const ten = number % 10;
   const hundred = number % 100;
@@ -228,7 +229,7 @@ function pill(text, kind = "") {
   return tag("span", `status ${kind}`.trim(), text);
 }
 
-/* Versions as labels, the one in service marked. */
+/* Версии как метки; та, что сейчас обслуживает, помечена. */
 function chips(items, isServed = () => false) {
   const box = tag("div", "chips");
   items.forEach((item, index) => {
@@ -237,7 +238,7 @@ function chips(items, isServed = () => false) {
   return box;
 }
 
-/* One figure of a row: what it is, how much, and what else there is to say of it. */
+/* Одна цифра в ряду: что это, сколько и что ещё о ней можно сказать. */
 function figure(label, value, note, mark = "") {
   const box = tag("div", "figure");
   const name = tag("span", "label");
@@ -248,7 +249,7 @@ function figure(label, value, note, mark = "") {
   return box;
 }
 
-/* The choices of a select, made again only when they are not what they were. */
+/* Варианты select пересобираются, только когда они не такие, как были. */
 function fill(select, options, value) {
   const wanted = JSON.stringify(options);
   if (select.dataset.options === wanted) return;
@@ -258,8 +259,8 @@ function fill(select, options, value) {
   if (select.selectedIndex < 0) select.selectedIndex = 0;
 }
 
-/* What a turn came to, in words: its outcome, what it waits for and, for an escalation, why.
-   A turn that ended on a question is named by what the question waits for. */
+/* Чем кончился ход, словами: его исход, чего он ждёт и, для эскалации,
+   почему. Ход, закончившийся вопросом, называется тем, чего ждёт вопрос. */
 function cameTo(figures) {
   const asked = figures.outcome === "awaiting_input" && figures.waiting;
   const reason = figures.outcome === "escalated" ? figures.escalation_reason : null;
@@ -280,8 +281,8 @@ const DIMENSIONS = {
   latency: (value) => `задержка: ${value.live} мс → ${value.shadow} мс${dearer(value.times)}`,
 };
 
-/* What a replay and the live turn cost, in roubles. A server started before it said roubles
-   answers in dollars alone, and is read as such. */
+/* Сколько стоят повторный прогон и живой ход, в рублях. Сервер, запущенный до
+   появления рублей в ответах, отвечает одними долларами, и читают его именно так. */
 function price(cost, side) {
   if (cost[`${side}_rub`] === undefined) return `$${Number(cost[side]).toFixed(4)}`;
   return rubles(cost[`${side}_rub`]);
@@ -291,7 +292,7 @@ function dearer(ratio) {
   return ratio ? ` (в ${Number(ratio).toLocaleString("ru-RU")} раза)` : "";
 }
 
-// --- Approvals ---
+// --- Заявки на одобрение ---
 
 function decide(approvalId, decision, note) {
   act(
@@ -336,7 +337,7 @@ async function renderApprovals() {
   ]);
 }
 
-// --- Tickets ---
+// --- Тикеты ---
 
 function release(ticketId) {
   act(
@@ -389,7 +390,7 @@ function ticketRow(row) {
 async function renderTickets() {
   const rows = await call("/admin/tickets");
   redraw(elements.tickets, rows, "tickets", (kept) => {
-    /* The detail already read stays on the page: it is moved, not made again. */
+    /* Прочитанные детали остаются на странице: их переносят, а не создают заново. */
     const detail = document.getElementById("ticket-detail") || tag("div", "", undefined);
     detail.id = "ticket-detail";
     return [
@@ -399,7 +400,7 @@ async function renderTickets() {
   });
 }
 
-// --- Observability ---
+// --- Наблюдаемость ---
 
 function link(label, url) {
   const element = document.createElement("a");
@@ -425,7 +426,7 @@ async function renderObservability() {
   });
 }
 
-// --- The release ---
+// --- Релиз ---
 
 function turnsOf(figures) {
   return counted(figures.turns, "ход", "хода", "ходов");
@@ -438,13 +439,13 @@ function fared(who, figures) {
   );
 }
 
-/* The last check in numbers: both variants, and when it was. */
+/* Последняя проверка в цифрах: оба варианта и когда она была. */
 function evidence(look) {
   const at = look.at ? ` Последняя проверка: ${when(look.at)}.` : "";
   return `${fared("Кандидат", look.candidate)}; ${fared("стабильный", look.stable)}.${at}`;
 }
 
-/* Why the check took the candidate off: the first word of its reason names the figure. */
+/* Почему проверка сняла кандидата: первое слово её причины называет цифру. */
 function decided(look, reason) {
   const against = (figure) =>
     `${percent(look.candidate[figure])} против ${percent(look.stable[figure])}`;
@@ -455,7 +456,7 @@ function decided(look, reason) {
   return said[String(reason).split(" ")[0]] || null;
 }
 
-/* What each verdict means, in words. */
+/* Что означает каждый вердикт, словами. */
 const SAID = {
   serving: () => "повода откатить нет.",
   few_turns: (look) =>
@@ -494,12 +495,13 @@ function releaseFigures({ flags, traffic }) {
 }
 
 function autoRollback([seen, serving, raisedAt]) {
-  /* A check older than the moment the candidate was raised tells of an attempt that is over. */
+  /* Проверка старше момента, когда кандидат был
+     поднят, говорит о попытке, которая уже кончилась. */
   const earlier = raisedAt && Date.parse(seen && seen.at) < Date.parse(raisedAt);
   const look = seen !== null && earlier ? null : seen;
   const line = tag("span", "line");
   line.append(tag("span", "label", "Автооткат:"));
-  /* A check that took the candidate off is news even though the candidate is off already. */
+  /* Проверка, снявшая кандидата, — новость, даже если кандидат уже снят. */
   if (look === null || (look.verdict !== "rolled_back" && !serving)) {
     line.append(
       pill(serving ? "запускается" : "неактивен"),
@@ -532,7 +534,7 @@ async function renderRelease() {
   });
   redraw(elements.canary, [state.canary, live, candidate.raised_at], "canary", autoRollback);
 
-  /* The controls follow the state, unless the operator is in them. */
+  /* Элементы управления следуют за состоянием, если оператор сейчас не в них. */
   if (document.activeElement !== elements.candidateShare) {
     elements.candidateShare.value = String(live ? candidate.traffic_pct : 0);
   }
@@ -571,13 +573,13 @@ function journalRow(event) {
   return tr;
 }
 
-/* A line of the journal in words. */
+/* Строка журнала словами. */
 function told(detail) {
   const value = detail.value || {};
   const why = detail.reason ? ` Причина: ${detail.reason}.` : "";
   if (detail.target === "variant") {
     const figures = detail.figures;
-    /* With figures the auto-rollback wrote the line, and its reason is in English. */
+    /* Строку с цифрами написал автооткат, и его причина на английском. */
     if (!figures) return why.trim();
     const said = decided(figures, detail.reason) || "кандидат хуже стабильного";
     return `${said[0].toUpperCase()}${said.slice(1)}.`;
@@ -597,8 +599,8 @@ function told(detail) {
   return "";
 }
 
-/* What a rollback did, in words: the answer says it, the figures of before say whether there
-   was anything to do. */
+/* Что сделал откат, словами: об этом говорит ответ
+   сервера, а цифры до отката — было ли что откатывать. */
 function rolledBack(rolled) {
   if (rolled.target === "variant") {
     const was = served !== null && served.traffic.candidate !== null;
@@ -651,7 +653,7 @@ for (const element of document.querySelectorAll("[data-rollback]")) {
   });
 }
 
-// --- Versions ---
+// --- Версии ---
 
 function indexRows(rows) {
   const documents = new Map();
@@ -751,7 +753,7 @@ async function renderVersions() {
       kept.map(variantRow)
     ),
   ]);
-  /* What a rollback may name: the versions there are. */
+  /* Что может назвать откат: какие версии есть. */
   const prompts = Array.from(new Set(versions.prompts.flatMap((prompt) => prompt.versions))).sort();
   fill(
     elements.promptsVersion,
@@ -764,7 +766,7 @@ async function renderVersions() {
     [["previous", "предыдущая версия (у каждого документа своя)"], ...documents.map((version) => [version, `версия ${version}`])],
     "previous"
   );
-  /* The buttons follow their lists: off while there is nothing to choose from. */
+  /* Кнопки следуют за своими списками: выключены, пока выбирать не из чего. */
   elements.rollbackPrompts.disabled = !elements.promptsVersion.options.length;
   elements.rollbackIndex.disabled = !elements.indexVersion.options.length;
 }
@@ -783,7 +785,7 @@ elements.reindex.addEventListener("click", () =>
   )
 );
 
-// --- The shadow ---
+// --- Тень ---
 
 function shadowRow(run) {
   const tr = document.createElement("tr");
@@ -853,7 +855,7 @@ elements.shadowEnabled.addEventListener("change", () =>
   )
 );
 
-// --- Faults in the services ---
+// --- Сбои в сервисах ---
 
 function times(count) {
   return count === 0 ? "всегда" : counted(count, "раз", "раза", "раз");
@@ -923,7 +925,7 @@ function serviceBlock(name, service) {
   return block;
 }
 
-/* The operations belong to the service chosen in the form. */
+/* Операции относятся к сервису, выбранному в форме. */
 function serviceChosen() {
   const name = elements.chaosService.value;
   const targets = (faults.targets[name] || []).map((target) => [target, target]);
@@ -945,7 +947,7 @@ async function renderChaos() {
 
 elements.chaosService.addEventListener("change", serviceChosen);
 
-/* A delay is what the mode "задержка" is about: it is put there for the operator to correct. */
+/* Режим «задержка» — про задержку: значение подставляется, чтобы оператор его поправил. */
 elements.chaosMode.addEventListener("change", () => {
   if (elements.chaosMode.value === "latency" && !elements.chaosLatency.value) {
     elements.chaosLatency.value = "2000";
@@ -973,7 +975,7 @@ elements.chaosForm.addEventListener("submit", (event) => {
   );
 });
 
-// --- The page as a whole ---
+// --- Страница целиком ---
 
 async function refresh() {
   await Promise.all([
@@ -1001,7 +1003,7 @@ function schedule() {
   }, POLL_EVERY_MS);
 }
 
-/* A form, so that Enter in the field signs in without any key handling. */
+/* Форма — чтобы Enter в поле выполнял вход без всякой обработки клавиш. */
 elements.signIn.addEventListener("submit", async (event) => {
   event.preventDefault();
   token = elements.token.value.trim();

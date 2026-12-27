@@ -1,4 +1,4 @@
-"""What the interface reads at the end of a turn: its cost in roubles, whatever ran in the turn."""
+"""Что интерфейс читает в конце хода: его стоимость в рублях, что бы ни работало в ходе."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from app.state.redis import ConversationLock
 
 
 class Unlocked:
-    """Stands in for the conversation lock: it says when it was released."""
+    """Заглушка вместо блокировки диалога: она записывает, когда её освободили."""
 
     def __init__(self) -> None:
         self.released: list[str] = []
@@ -43,8 +43,8 @@ async def test_the_end_of_a_turn_says_its_cost_in_roubles() -> None:
 
 
 async def test_a_turn_that_ran_no_model_costs_nothing_in_roubles() -> None:
-    """Found in review: two ends of a turn carry no dollars — a stale scenario, and a card number
-    in a paused slot. Reading the missing figure as an error would fail a turn that went well."""
+    """Два исхода хода не стоят ни доллара — устаревший сценарий и номер карты в приостановленном
+    слоте. Если читать недостающее число как ошибку, ход, который прошёл хорошо, будет провален."""
     events, lock = await read([Event("done", {"outcome": "declined"})])
 
     assert events == [Event("done", {"outcome": "declined", "cost_rub": 0.0})]

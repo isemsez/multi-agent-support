@@ -1,8 +1,9 @@
-"""What the services answered the read-only calls of a turn, kept so that the turn can be run again.
+"""Что сервисы ответили на вызовы только для чтения
+за ход; хранится, чтобы ход можно было провести снова.
 
-The services move on while a turn waits in line for its replay: the action of the next turn may
-be executed by then. A replay that asked them would see another world. It is answered from what
-the live turn was answered instead, and a difference is the release's doing, not the world's.
+Сервисы живут дальше, пока ход стоит в очереди на повторный прогон: к тому времени может
+выполниться действие следующего хода. Повторный прогон, который спросил бы их, увидел бы другой
+мир. Поэтому он получает ответы живого хода, а любое различие — заслуга релиза, а не мира.
 """
 
 from __future__ import annotations
@@ -17,8 +18,8 @@ from pydantic import BaseModel
 from app.integrations.errors import ToolError
 from app.orchestrator.state import Read
 
-#: The calls that only read. An action is never answered from a recording: in a replay it is
-#: not executed at all, and the tools say what it would have done.
+#: Вызовы, которые только читают. Ответ на действие никогда не берётся из записи: при
+#: повторном прогоне оно вообще не выполняется, а инструменты сообщают, что бы оно сделало.
 READS = frozenset({"get_order", "check_eligibility"})
 
 _current: ContextVar[list[Read] | None] = ContextVar("service_reads", default=None)
@@ -26,7 +27,7 @@ _current: ContextVar[list[Read] | None] = ContextVar("service_reads", default=No
 
 @contextmanager
 def record_reads() -> Iterator[list[Read]]:
-    """Collect what the read-only calls made inside the block are answered."""
+    """Собирает ответы на вызовы только для чтения, сделанные внутри блока."""
     reads: list[Read] = []
     token = _current.set(reads)
     try:
@@ -38,7 +39,7 @@ def record_reads() -> Iterator[list[Read]]:
 def note_read(
     tool: str, args: dict[str, Any], value: Any = None, error: ToolError | None = None
 ) -> None:
-    """Keep the answer of a read-only call, for the turn that is being recorded."""
+    """Сохраняет ответ вызова только для чтения — для хода, который сейчас записывается."""
     reads = _current.get()
     if reads is None or tool not in READS:
         return

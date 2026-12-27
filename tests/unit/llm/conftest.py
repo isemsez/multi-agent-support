@@ -1,4 +1,4 @@
-"""Shared fixtures of LLM client tests: a scripted endpoint, a price table, a client factory."""
+"""Общие фикстуры тестов клиента LLM: скриптованный эндпоинт, таблица цен, фабрика клиента."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from app.llm.client import OpenAiCompatibleLlm
 from app.llm.pricing import ModelPrice, Pricing
 from app.llm.types import ChatMessage, ModelRole, ModelSpec
 
-#: One unit of each token kind costs a recognisable amount; 80 roubles make a dollar.
+#: Единица каждого вида токенов стоит узнаваемую сумму; 80 рублей составляют доллар.
 PRICING = Pricing(
     {"deepseek-flash": ModelPrice(input_cache_hit=1.0, input_cache_miss=10.0, output=100.0)},
     default=ModelPrice(input_cache_hit=1000.0, input_cache_miss=1000.0, output=1000.0),
@@ -107,7 +107,7 @@ def event_data(event: dict[str, Any]) -> bytes:
 
 @dataclass
 class FakeEndpoint:
-    """Answers requests in order and remembers every request."""
+    """Отвечает на запросы по порядку и запоминает каждый запрос."""
 
     answers: deque[httpx2.Response | dict[str, Any] | list[dict[str, Any]]] = field(
         default_factory=deque
@@ -134,7 +134,7 @@ class FakeEndpoint:
 
 
 class BrokenStream(httpx2.AsyncByteStream):
-    """Server-sent events that stop after the first event, as a dropped connection does."""
+    """События SSE, обрывающиеся после первого события, как при разорванном соединении."""
 
     def __init__(self, event: dict[str, Any]) -> None:
         self._event = event
@@ -155,10 +155,10 @@ class BrokenTransport(httpx2.AsyncBaseTransport):
 
 
 class TimeoutTransport(httpx2.AsyncBaseTransport):
-    """Fails with the timeout exception of the HTTP library.
+    """Падает с исключением тайм-аута HTTP-библиотеки.
 
-    Enforcing a timeout is the job of that library's own transports; a custom transport
-    answers from memory, so the exception is raised directly.
+    Следить за тайм-аутом — дело собственных транспортов библиотеки. Самодельный
+    транспорт отвечает из памяти, поэтому исключение возбуждается напрямую.
     """
 
     async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
@@ -188,7 +188,7 @@ MakeLlm = Callable[..., OpenAiCompatibleLlm]
 async def make_llm(
     settings: Settings, endpoint: FakeEndpoint, sleeps: list[float]
 ) -> AsyncIterator[MakeLlm]:
-    """A client on the scripted endpoint. Sleeps are recorded, not slept: nothing waits."""
+    """Клиент на скриптованном эндпоинте. Паузы записываются, а не выдерживаются: ничто не ждёт."""
     created: list[OpenAiCompatibleLlm] = []
 
     async def sleep(delay: float) -> None:

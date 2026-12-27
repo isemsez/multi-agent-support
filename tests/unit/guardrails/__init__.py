@@ -1,1 +1,1 @@
-"""Guardrails against a hostile or careless text."""
+"""Защита от враждебного или неосторожного текста."""

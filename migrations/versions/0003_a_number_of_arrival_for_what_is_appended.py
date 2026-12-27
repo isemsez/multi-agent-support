@@ -1,17 +1,15 @@
-"""A number of arrival for what is appended: shadow_queue, rollout_events, audit_log
+"""Порядковый номер прибытия для дописываемых строк: shadow_queue, rollout_events, audit_log
 
-These three are read in the order they were written in: the worker takes the turns in line
-oldest first, the journal tells what was done to a release and in what order, the audit trail
-says what happened to a dialogue. All three were ordered by `created_at`.
+Эти три читаются в порядке записи. Воркер берёт ходы из очереди от старейших, журнал
+рассказывает, что сделано с релизом и в каком порядке, аудит говорит, что случилось с диалогом.
 
-`created_at` is what a clock said when the row was made, and a clock is not a counter. In the
-virtual machine of Docker Desktop on Windows it is stepped back when it has run ahead — five
-times in two and a half minutes on the machine where this was caught, by up to 2.4 seconds —
-and a row written later reads as earlier: a test of the shadow saw the replay of turn 1 as the
-last run after turn 2 had been replayed and skipped, and the turns of one dialogue could have
-been taken out of order.
+`created_at` — то, что показали часы, когда строку создали, а часы — не счётчик.
+В виртуальной машине Docker Desktop на Windows часы отступают назад, когда
+убежали вперёд. На одной машине это случилось пять раз за две с половиной
+минуты, каждый раз до 2,4 секунды. Из-за этого строка, записанная позже, читается
+как более ранняя. Ходы одного диалога могли уйти из очереди не по порядку.
 
-`position` only grows. The rows there are already are numbered in the order they lie in.
+`position` только растёт. Строки там уже пронумерованы в том порядке, в каком лежат.
 
 Revision ID: 0003
 Revises: 0002
@@ -26,13 +24,13 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-# revision identifiers, used by Alembic.
+# Идентификаторы ревизий, их использует Alembic.
 revision: str = "0003"
 down_revision: str | Sequence[str] | None = "0002"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-#: The tables where the order of arrival is read, and the index that reads the last rows by it.
+#: Таблицы, где читается порядок прибытия, и индекс, по которому берутся последние строки.
 TABLES = (
     ("shadow_queue", "ix_shadow_queue_position"),
     ("rollout_events", "ix_rollout_events_position"),

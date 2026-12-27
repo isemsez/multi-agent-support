@@ -1,4 +1,4 @@
-"""Whole dialogues through the graph: what the customer sees and what is left behind."""
+"""Целые диалоги через граф: что видит клиент и что остаётся после."""
 
 from __future__ import annotations
 
@@ -73,7 +73,7 @@ async def test_the_order_number_is_asked_for_when_missing(harness: Harness) -> N
 
     assert "Заказ ORD-1001 доставлен" in message_of(second)
     assert done_of(second)["outcome"] == "answered"
-    # One request, one scenario: the answer continues it instead of opening another.
+    # Один запрос — один сценарий: ответ продолжает его, а не открывает другой.
     assert (await harness.saved()).current_scenario_id is None
     rows = await harness.stats()
     assert [(row["turn"], row["outcome"], row["tool_errors"]) for row in rows] == [
@@ -206,7 +206,7 @@ async def test_a_card_number_stops_the_turn_before_any_model_sees_it(harness: Ha
     assert done_of(events)["outcome"] == "blocked"
     assert harness.llm.requests == []
     assert steps_of(events) == ["intake", "finish"]
-    # The dialogue remembers the message with the number masked, the way it was written.
+    # Диалог хранит сообщение с замаскированным номером — как оно было записано.
     assert [(role, text) for role, text, _ in await harness.history()] == [
         ("user", "Оплатил картой [CARD], где заказ ORD-1001?"),
         ("assistant", texts.CARD_WARNING),
@@ -225,7 +225,7 @@ async def test_a_card_number_in_a_slot_answer_keeps_the_scenario_open(harness: H
     assert harness.llm.requests[-1].text.endswith("Где мой заказ?")
     assert await harness.orchestrator.pending_question(await harness.saved()) is None
 
-    # The question still stands: the order number completes the same scenario.
+    # Вопрос всё ещё в силе: номер заказа завершает тот же сценарий.
     answer = await harness.send("1001")
 
     assert "Заказ ORD-1001 доставлен" in message_of(answer)

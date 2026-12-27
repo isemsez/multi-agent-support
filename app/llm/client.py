@@ -1,4 +1,4 @@
-"""Chat client for OpenAI-compatible endpoints: DeepSeek, Ollama, any other gateway."""
+"""Чат-клиент для эндпоинтов, совместимых с OpenAI: DeepSeek, Ollama, любой другой шлюз."""
 
 from __future__ import annotations
 
@@ -48,16 +48,17 @@ from app.llm.types import (
 
 T = TypeVar("T", bound=BaseModel)
 
-#: Failures a retry can fix. Authentication, malformed requests and unknown models are not.
+#: Сбои, которые может исправить повтор. Аутентификация,
+#: искажённые запросы и неизвестные модели — нет.
 RETRYABLE = (openai.APIConnectionError, openai.RateLimitError, openai.InternalServerError)
-#: Ollama ignores the key, but the SDK refuses to build a client without one.
+#: Ollama игнорирует ключ, но SDK отказывается создавать клиент без него.
 OLLAMA_API_KEY = "ollama"
 ERROR_LENGTH = 300
 
 
 @dataclass(frozen=True, slots=True)
 class RetryPolicy:
-    """At most `attempts` requests per call, all of them inside `budget_seconds`."""
+    """Не больше `attempts` запросов на вызов, все — внутри `budget_seconds`."""
 
     attempts: int = 3
     first_delay: float = 0.5
@@ -66,7 +67,8 @@ class RetryPolicy:
 
 
 def reported_usage(usage: CompletionUsage | None) -> Usage | None:
-    """Tokens as reported; DeepSeek sends cache counters outside the standard fields."""
+    """Токены в том виде, как их сообщил провайдер;
+    DeepSeek передаёт счётчики кэша вне стандартных полей."""
     if usage is None:
         return None
     cached = (usage.model_extra or {}).get("prompt_cache_hit_tokens")
@@ -84,7 +86,7 @@ def elapsed_ms(started: float) -> int:
 
 
 class OpenAiCompatibleLlm(LlmClient):
-    """One client serves every role: retries, accounting and budget checks are the same for all."""
+    """Один клиент обслуживает все роли: повторы, учёт и проверки бюджета одинаковы для всех."""
 
     def __init__(
         self,
@@ -103,7 +105,7 @@ class OpenAiCompatibleLlm(LlmClient):
         self._retry = retry or RetryPolicy()
         self._sleep = sleep
         self._clients: dict[str, AsyncOpenAI] = {}
-        # Parameters a model answered 400 on are never sent to it again.
+        # Параметры, на которые модель ответила 400, больше ей не отправляются.
         self._rejected: dict[str, set[str]] = {}
 
     def model_for(self, role: ModelRole) -> ModelSpec:
@@ -113,8 +115,8 @@ class OpenAiCompatibleLlm(LlmClient):
         return spec
 
     def bound(self, models: Mapping[ModelRole, ModelSpec]) -> Self:
-        """A shallow copy with other models behind the given roles. It shares the connections
-        and the parameters the models rejected, and owns nothing that has to be closed."""
+        """Поверхностная копия с другими моделями за указанными ролями. Она разделяет
+        соединения и отклонённые моделями параметры и не владеет ничем, что нужно закрывать."""
         clone = copy.copy(self)
         clone._models = {**self._models, **models}
         return clone
@@ -148,7 +150,7 @@ class OpenAiCompatibleLlm(LlmClient):
                 if isinstance(error, openai.BadRequestError) and self._forget(
                     spec.model, error, params
                 ):
-                    # The model refused a parameter, not the request.
+                    # Модель отказала параметру, а не запросу.
                     attempt -= 1
                     continue
                 failure = await self._after_failure(
@@ -226,7 +228,7 @@ class OpenAiCompatibleLlm(LlmClient):
                     ):
                         attempt -= 1
                         continue
-                    # After the first token a retry would repeat text the customer has already seen.
+                    # После первого токена повтор продублировал бы текст, который клиент уже видел.
                     failure = await self._after_failure(
                         error, spec=spec, attempt=attempt, deadline=deadline, can_retry=not parts
                     )
@@ -250,7 +252,7 @@ class OpenAiCompatibleLlm(LlmClient):
                 cost_usd=cost_usd,
             )
         except GeneratorExit:
-            # The consumer stopped reading: the tokens are spent, but the provider reports nothing.
+            # Потребитель перестал читать: токены потрачены, но провайдер ничего не сообщает.
             self._report(
                 self._record(
                     spec,
@@ -310,7 +312,8 @@ class OpenAiCompatibleLlm(LlmClient):
         deadline: float,
         can_retry: bool = True,
     ) -> LlmError | None:
-        """Wait for another attempt and answer None, or return the error to raise."""
+        """Подождать до следующей попытки и вернуть
+        None либо вернуть ошибку, которую нужно бросить."""
         delay = min(self._retry.first_delay * 2 ** (attempt - 1), self._retry.max_delay)
         delay *= random.uniform(0.5, 1.5)
         worth_retrying = (
@@ -355,7 +358,8 @@ class OpenAiCompatibleLlm(LlmClient):
         return params
 
     def _forget(self, model: str, error: openai.APIStatusError, params: Mapping[str, Any]) -> bool:
-        """A 400 naming a sent parameter means the model does not support it: drop it and retry."""
+        """Ответ 400 с именем отправленного параметра значит, что модель
+        его не поддерживает: параметр убирается и вызов повторяется."""
         message = error.message.lower()
         rejected: list[str] = [name for name in params if name in message]
         if not rejected:
@@ -371,7 +375,7 @@ class OpenAiCompatibleLlm(LlmClient):
                 base_url=base_url,
                 api_key=api_key,
                 timeout=httpx2.Timeout(self._settings.llm_timeout_seconds, connect=5.0),
-                max_retries=0,  # retries follow the retry policy of this class, not the SDK
+                max_retries=0,  # повторы ведёт политика этого класса, а не SDK
                 http_client=self._http_client,
             )
             self._clients[spec.provider] = client
@@ -392,7 +396,7 @@ class OpenAiCompatibleLlm(LlmClient):
     def _report(
         self, record: LlmCallRecord, messages: Sequence[ChatMessage] = (), output_text: str = ""
     ) -> None:
-        """Count the call in the ledger of the turn, with what the model saw and said."""
+        """Записать вызов в учёт хода вместе с тем, что модель видела и сказала."""
         report(replace(record, input_text=transcript(messages), output_text=output_text))
 
     def _record(

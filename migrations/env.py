@@ -1,4 +1,4 @@
-"""Alembic environment: the URL and the metadata come from the application."""
+"""Окружение Alembic: URL и метаданные берутся из приложения."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from app.runtime import selector_loop_factory
 from app.state import models  # noqa: F401  (registers the tables on the metadata)
 from app.state.db import Base
 
-# LangGraph owns these through PostgresSaver.setup(); migrations never touch them.
+# LangGraph владеет ими через PostgresSaver.setup(); миграции их не трогают.
 LANGGRAPH_TABLES = frozenset(
     {"checkpoints", "checkpoint_blobs", "checkpoint_writes", "checkpoint_migrations"}
 )
@@ -25,8 +25,9 @@ config = context.config
 if config.config_file_name is not None and config.get_main_option("skip_logging_config") != "true":
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
-# The caller can pin the database (bootstrap, tests); the CLI falls back to the app settings.
-# Never override an explicit URL, or a test run would migrate the development database.
+# Вызывающий код может закрепить базу данных (запуск, тесты); иначе
+# CLI берёт URL из настроек приложения. Явный URL не переопределяется
+# никогда — иначе прогон тестов мигрировал бы базу разработки.
 if not config.get_main_option("sqlalchemy.url"):
     settings = Settings()
     config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
@@ -40,7 +41,7 @@ def include_object(
 
 
 def run_migrations_offline() -> None:
-    """Run migrations without a live DB connection: emit SQL to stdout."""
+    """Миграции без живого подключения к базе: SQL выводится в stdout."""
     context.configure(
         url=config.get_main_option("sqlalchemy.url"),
         target_metadata=target_metadata,
@@ -75,14 +76,14 @@ async def run_async_migrations() -> None:
 
 
 def run_migrations_online() -> None:
-    # The database driver needs a selector loop on Windows.
+    # Драйверу базы данных на Windows нужен селекторный цикл.
     try:
         asyncio.get_running_loop()
     except RuntimeError:
         asyncio.run(run_async_migrations(), loop_factory=selector_loop_factory)
         return
-    # Alembic can be invoked from inside a running loop (application bootstrap, tests):
-    # a loop cannot be started there, so the migration runs on a dedicated thread.
+    # Alembic можно вызвать изнутри работающего цикла (запуск приложения, тесты).
+    # Там новый цикл не запустить, поэтому миграция идёт в отдельном потоке.
     with ThreadPoolExecutor(max_workers=1) as pool:
         pool.submit(
             asyncio.run, run_async_migrations(), loop_factory=selector_loop_factory

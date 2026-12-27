@@ -1,7 +1,8 @@
-"""Checkpointing: one thread per scenario, and a serializer that may restore the state models.
+"""Чекпоинты: один поток на сценарий и сериализатор, способный восстановить модели состояния.
 
-LangGraph only rebuilds Pydantic models it was told about by name; a model it was not told about
-comes back as a plain dictionary. The list is therefore read from the state's own annotations.
+LangGraph восстанавливает только те модели Pydantic, о которых ему
+сказали по имени; модель, о которой не сказали, вернётся обычным
+словарём. Поэтому список читается из аннотаций самого состояния.
 """
 
 from __future__ import annotations
@@ -18,7 +19,8 @@ from app.orchestrator.state import ConversationState
 
 
 def state_models() -> tuple[type[BaseModel], ...]:
-    """Every Pydantic model a section of the state may hold, in the order the state declares."""
+    """Каждая модель Pydantic, которую может хранить
+    раздел состояния, в порядке объявления в состоянии."""
     hints = get_type_hints(ConversationState, include_extras=True)
     return tuple(
         dict.fromkeys(model for annotation in hints.values() for model in _models_in(annotation))
@@ -29,13 +31,13 @@ def _models_in(annotation: Any) -> Iterator[type[BaseModel]]:
     if isinstance(annotation, type) and issubclass(annotation, BaseModel):
         yield annotation
     elif get_origin(annotation) is not None:
-        # Optional sections, lists with a reducer, Annotated wrappers.
+        # Необязательные разделы, списки с редьюсером, обёртки Annotated.
         for argument in get_args(annotation):
             yield from _models_in(argument)
 
 
 def checkpoint_serializer() -> JsonPlusSerializer:
-    """Restores a checkpoint into the same models the nodes wrote, and nothing else."""
+    """Восстанавливает чекпоинт в те же модели, которыми пользуются узлы, и ни в какие другие."""
     return JsonPlusSerializer(allowed_msgpack_modules=list(state_models()))
 
 
@@ -44,7 +46,7 @@ def scenario_thread(conversation_id: UUID, scenario_id: str) -> str:
 
 
 def annotation_of(name: str) -> Any:
-    """The declared type of a state section, for tests that build samples of it."""
+    """Объявленный тип раздела состояния — для тестов, которые строят из него образцы."""
     return get_type_hints(ConversationState, include_extras=True).get(
         name, Annotated[Any, "missing"]
     )

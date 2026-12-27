@@ -1,4 +1,4 @@
-"""Settings and admin endpoints shared by the mock services."""
+"""Настройки и admin-эндпоинты, общие для mock-сервисов."""
 
 from __future__ import annotations
 
@@ -18,9 +18,9 @@ ChaosMode = Literal["error", "timeout", "latency", "ok"]
 
 
 class AdminSettings(BaseSettings):
-    """Environment of a mock service. The admin token defaults to the app's `ADMIN_TOKEN`."""
+    """Окружение mock-сервиса. Токен интерфейса по умолчанию равен `ADMIN_TOKEN` приложения."""
 
-    # An empty `ADMIN_TOKEN=` in `.env` is no token, as in the application.
+    # Пустой `ADMIN_TOKEN=` в `.env` — это не токен, как и в приложении.
     model_config = SettingsConfigDict(
         env_prefix="MOCK_", env_file=".env", extra="ignore", env_ignore_empty=True
     )
@@ -31,18 +31,18 @@ class AdminSettings(BaseSettings):
     )
     redis_url: str | None = "redis://localhost:6379/0"
     state_dir: Path = Path("data/mock")
-    # ISO date or timestamp; freezes the clock when set.
+    # ISO-дата или метка времени; заданное значение замораживает часы.
     now_override: str | None = None
 
 
 class ChaosRule(BaseModel):
-    # Operation to affect, for example "get_order" or "create_refund".
+    # Операция, на которую действует сбой, например `get_order` или `create_refund`.
     target: str
     mode: ChaosMode = "ok"
-    # "*" matches every subject; otherwise an exact subject such as an order id.
+    # `"*"` подходит любому объекту; иначе — точный объект, например идентификатор заказа.
     scope: str = "*"
     latency_ms: int = Field(default=0, ge=0, le=120_000)
-    # How many matching requests are affected before the rule removes itself; 0 means always.
+    # Сколько подходящих запросов затронет правило, прежде чем оно удалит себя; 0 значит всегда.
     times: int = Field(default=0, ge=0, le=10_000)
 
 
@@ -51,16 +51,16 @@ class ChaosRules(BaseModel):
 
 
 class ChaosRegistry:
-    """Controlled faults for one service. The last matching rule wins."""
+    """Управляемые сбои одного сервиса. Побеждает последнее подходящее правило."""
 
     def __init__(self, timeout_seconds: float = 15.0) -> None:
         self._rules: list[ChaosRule] = []
         self._timeout_seconds = timeout_seconds
-        #: Hears of every fault that fires, with its mode and target: the metrics.
+        #: Узнаёт о каждом сработавшем сбое с его режимом и целью: это метрики.
         self._on_fire: Callable[[str, str], None] | None = None
 
     def report_to(self, listener: Callable[[str, str], None]) -> None:
-        """From now on, every fault that fires is told to `listener`, with mode and target."""
+        """С этого момента о каждом сработавшем сбое сообщается в `listener` с режимом и целью."""
         self._on_fire = listener
 
     def replace(self, rules: list[ChaosRule]) -> None:
@@ -101,7 +101,7 @@ class ChaosRegistry:
 
 
 class AdminGuard:
-    """Protects chaos and reset endpoints: disabled chaos answers 404, a missing token 503."""
+    """Охраняет эндпоинты сбоев и сброса: при выключенных сбоях ответ 404, без токена — 503."""
 
     def __init__(self, settings: AdminSettings) -> None:
         self._settings = settings

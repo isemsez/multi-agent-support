@@ -1,1 +1,1 @@
-"""Offline evaluation: golden set, runner, judges, metrics, reports."""
+"""Офлайн-оценка: golden set, прогон, судьи, метрики, отчёты."""

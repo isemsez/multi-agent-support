@@ -1,4 +1,4 @@
-"""The service routes: alive, ready, and what readiness reports about the dependencies."""
+"""Служебные маршруты: жив ли процесс, готов ли, и что готовность сообщает о зависимостях."""
 
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ async def test_not_ready_when_the_database_cannot_be_reached(api: Api) -> None:
     assert response.status_code == 503
     report = response.json()
     assert (report["status"], report["database"]) == ("not_ready", "down")
-    # A probe that hangs is no probe: the answer comes within a few seconds.
+    # Зависшая проверка — не проверка: ответ приходит за несколько секунд.
     assert time.monotonic() - started < PROBE_TIMEOUT_SECONDS * 3
 
 

@@ -1,4 +1,4 @@
-"""The offline judge: asked over the knowledge answers, against what the model was given."""
+"""Офлайн-судья: его спрашивают по ответам из базы знаний, сверяя с тем, что получила модель."""
 
 from __future__ import annotations
 
@@ -24,14 +24,15 @@ KNOWLEDGE = Path(__file__).resolve().parents[3] / "data" / "knowledge"
 
 @pytest.fixture
 async def knowledge(db: Database) -> Database:
-    """The test database with the knowledge base indexed."""
+    """Тестовая база с проиндексированной базой знаний."""
     async with db.session() as session:
         await ingest_directory(session, KNOWLEDGE, FakeEmbedder())
     return db
 
 
 def answer(case_id: str = "faq-a", documents: Sequence[str] = ()) -> CaseResult:
-    """A knowledge answer as a run writes it down, with the documents its case names."""
+    """Ответ из базы знаний, как его записывает
+    прогон, — с документами, которые называет его кейс."""
     made = done(case_id, "faq", "answered", ["answered"], said="Доставка занимает 60 дней.")
     made.expect = {"outcome": ["answered"], "cite_docs": list(documents), "cite_any": []}
     return made
@@ -44,13 +45,13 @@ def grounding(request: FakeRequest) -> dict[str, object]:
 
 
 def said_of(llm: FakeLlm, prompt_id: str) -> str:
-    """The system part of what the judge was given under one prompt."""
+    """Системная часть того, что судья получил по одному промпту."""
     request = next(request for request in llm.requests if request.prompt_id == prompt_id)
     return str(request.messages[0]["content"])
 
 
 async def handed(db: Database, *documents: str):
-    """A context: the chunks the search is said to have handed the model, taken whole."""
+    """Контекст: чанки, которые поиск передал модели, целиком."""
     if not documents:
 
         async def nothing(result: CaseResult, turn: Turn) -> None:
@@ -68,7 +69,7 @@ async def test_the_documents_of_a_case_are_read_whole_as_the_search_would_show_t
     knowledge: Database,
 ) -> None:
     chunks = await reference(knowledge, ["delivery_policy"])
-    # The whole active document, section by section, as the search would show a chunk of it.
+    # Весь активный документ, раздел за разделом, — в тех чанках, какие показал бы поиск.
     assert {chunk["source"] for chunk in chunks} == {"delivery_policy"}
     assert "Способы доставки" in {chunk["heading"] for chunk in chunks}
     assert await reference(knowledge, ["no_such_document"]) == []
@@ -86,18 +87,16 @@ async def test_every_knowledge_answer_is_asked_twice_and_asked_apart(knowledge: 
     assert cost == 0.0
     asked = {request.prompt_id for request in llm.requests}
     assert asked == {"eval.groundedness@1", "eval.helpfulness@1"}
-    # The question of usefulness is asked without the documents, so that an invention does not
-    # by itself lower the score.
+    # Вопрос о полезности задают без документов, чтобы выдумка сама по себе не снижала оценку.
     assert "delivery_policy" not in said_of(llm, "eval.helpfulness@1")
 
 
 async def test_an_answer_is_read_against_what_the_search_handed_the_model(
     knowledge: Database,
 ) -> None:
-    """A sentence that follows from a chunk the model was shown is grounded, whichever section
-    of the base it comes from. Read against the documents the case names alone, it is called
-    an invention: the first real run had «бонусы начисляются через 14 дней после доставки»
-    among what the judge did not find."""
+    """Предложение обоснованно, когда оно следует из чанка, который показан модели, — из
+    какого раздела базы оно ни взято. Если сверять его только с документами, которые называет
+    кейс, оно считается выдумкой, поэтому судья получает и чанки из остальных разделов базы."""
     llm = FakeLlm().on("judge", grounding)
 
     await judge_answers(
@@ -115,8 +114,8 @@ async def test_an_answer_is_read_against_what_the_search_handed_the_model(
 async def test_where_no_base_was_asked_the_answer_is_read_against_the_documents_of_the_case(
     knowledge: Database,
 ) -> None:
-    """The closed book was handed nothing: what it says that the base does not carry is its
-    invention, and the documents of the case are what the base says."""
+    """Закрытая книга не получает ничего: её выдумка — всё,
+    чего в базе нет. Документы кейса — это то, что говорит база."""
     llm = FakeLlm().on("judge", grounding)
 
     await judge_answers(
@@ -146,7 +145,7 @@ async def test_a_judge_that_does_not_answer_leaves_the_verdict_empty(knowledge: 
     assert (judgement.groundedness, judgement.helpfulness) == ("", None)
     assert judgement.unjudged == f"groundedness: {AWAY}; helpfulness: {AWAY}"
     figures = summarise([made], judgements)["judged"]
-    # One answer read, none judged: nothing is drawn as grounded.
+    # Прочитан один ответ, судьёй не проверен ни один — ни один не показан обоснованным.
     assert (figures["answers"], figures["unjudged"], figures["supported"]) == (
         1,
         1,

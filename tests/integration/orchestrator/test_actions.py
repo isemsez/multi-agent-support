@@ -1,4 +1,5 @@
-"""Action scenarios end to end: a cancellation, refunds the service refuses, the sum ceiling."""
+"""Сценарии действий от начала до конца: отмена,
+возвраты, которые сервис отклоняет, потолок суммы."""
 
 from __future__ import annotations
 
@@ -70,7 +71,7 @@ async def test_a_refund_the_service_refuses_never_reaches_confirmation(
 ) -> None:
     events = await ask_refund(harness, f"Вернуть товар из заказа {order_id}, не подошёл размер")
 
-    # The refusal says what the rule of the service comes to; the rule itself stays in the trace.
+    # Отказ говорит, к чему сводится правило сервиса; само правило остаётся в трейсе.
     assert message_of(events) == (f"Вернуть товар за заказ {order_id} сейчас нельзя: {expected}.")
     assert question_of(events) is None
     assert done_of(events)["outcome"] == "answered"
@@ -118,7 +119,7 @@ async def test_a_confirmed_answer_sent_again_runs_nothing(
 
     again = await harness.send("Да, подтверждаю")
 
-    # The scenario is closed: the repeated answer is a new request that nobody can read.
+    # Сценарий закрыт: повторный ответ — новый запрос, который никто не может прочитать.
     assert message_of(again) == texts.CLARIFY
     assert tools_of(again) == []
     assert await harness.refund_allowed() is False

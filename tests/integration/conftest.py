@@ -1,4 +1,4 @@
-"""Fixtures for integration tests: a fresh test database and a dedicated Redis index."""
+"""Фикстуры интеграционных тестов: свежая тестовая база и отдельный индекс в Redis."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ TEST_REDIS_DB = 15
 
 
 def database_url_for_tests() -> str:
-    """A separate database, so tests never touch the development data."""
+    """Отдельная база, чтобы тесты не трогали данные разработки."""
     if os.environ.get("TEST_DATABASE_URL"):
         return os.environ["TEST_DATABASE_URL"]
     base = Settings(_env_file=None).database_url
@@ -47,10 +47,10 @@ async def recreate_database(admin_url: str, name: str) -> None:
 
 @pytest.fixture(scope="session")
 def test_db_url() -> Iterator[str]:
-    """Drop and rebuild the test database from migrations, then add the checkpoint tables.
+    """Удалите тестовую базу и соберите заново из миграций, затем добавьте таблицы чекпоинтов.
 
-    `TEST_DATABASE_URL` and `TEST_REDIS_URL` put both elsewhere — another database and another
-    index — so that two runs of the suite can go at once without dropping each other's tables.
+    `TEST_DATABASE_URL` и `TEST_REDIS_URL` уводят базу и индекс в сторону — в другую базу и другой
+    индекс. Два прогона набора тестов могут идти одновременно и не сносить таблицы друг друга.
     """
     url = database_url_for_tests()
     admin_url, name = url.rsplit("/", 1)
@@ -61,7 +61,7 @@ def test_db_url() -> Iterator[str]:
 
 @pytest.fixture(scope="session")
 def empty_db_url(test_db_url: str) -> Iterator[str]:
-    """A database with no schema, for the readiness checks."""
+    """База без схемы — для проверок готовности."""
     admin_url, name = test_db_url.rsplit("/", 1)
     url = f"{admin_url}/{name}_empty"
     run_async(recreate_database(f"{admin_url}/postgres", f"{name}_empty"))
@@ -70,7 +70,7 @@ def empty_db_url(test_db_url: str) -> Iterator[str]:
 
 @pytest.fixture
 async def db(test_db_url: str) -> AsyncIterator[Database]:
-    """A session factory on the test database, with every domain table emptied first."""
+    """Фабрика сессий на тестовой базе; сначала очищается каждая доменная таблица."""
     database = Database.connect(test_db_url, pool_size=2)
     tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
     async with database.engine.begin() as connection:

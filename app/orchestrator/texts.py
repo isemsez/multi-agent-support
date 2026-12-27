@@ -1,4 +1,4 @@
-"""What the bot says when no model is needed. The model only writes knowledge answers."""
+"""Что говорит бот, когда модель не нужна. Модель пишет только ответы из базы знаний."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ STATUS_TEXT = {
     "delivered": "доставлен",
     "cancelled": "отменён",
 }
-#: An order can be cancelled while nothing has left the warehouse.
+#: Заказ можно отменить, пока со склада не ушло ничего.
 CANCELLABLE_STATUSES = frozenset({"processing"})
 
 SLOT_QUESTIONS = {
@@ -43,7 +43,7 @@ _WINDOW = re.compile(r"window_days=(\d+)")
 
 
 def money(amount: float) -> str:
-    """`7 990 ₽` in the Russian manner, with the kopecks only when there are any."""
+    """`7 990 ₽` по-русски, с копейками только когда они есть."""
     whole, kopecks = f"{amount:,.2f}".split(".")
     whole = whole.replace(",", " ")
     return (whole if kopecks == "00" else f"{whole},{kopecks}") + " ₽"
@@ -77,7 +77,7 @@ def cannot_cancel(order: OrderInfo) -> str:
 
 
 def action_summary(pending: PendingAction) -> str:
-    """The action in words, as the customer confirms it and as the summary repeats it."""
+    """Действие словами: как его подтверждает клиент и как его повторяет сводка."""
     if pending.action == "create_refund":
         reason = f" Причина: {pending.reason}." if pending.reason else ""
         return f"Возврат {money(pending.amount or 0.0)} за заказ {pending.order_id}.{reason}"
@@ -107,8 +107,8 @@ def order_cancelled(result: ActionResult) -> str:
 
 
 def policy_reason(eligibility: EligibilityInfo) -> str:
-    """Why the service refused, in words. The rule it names is in the trace; the customer is
-    told what it comes to."""
+    """Почему сервис отказал, словами. Названное им правило
+    остаётся в трейсе; клиенту говорят, к чему оно сводится."""
     window = _WINDOW.search(eligibility.policy_ref)
     reasons = {
         "ORDER_NOT_DELIVERED": "возврат возможен только после доставки заказа",
@@ -189,7 +189,7 @@ def operator_refused(note: str | None) -> str:
     return f"{text} {note}" if note else text
 
 
-#: What the API answers when a limit stops a message before the graph runs.
+#: Что отвечает API, когда лимит останавливает сообщение до запуска графа.
 LIMIT_MESSAGES = "Слишком много сообщений за минуту. Попробуйте чуть позже."
 LIMIT_TURNS = "В этом диалоге достигнут предел сообщений. Начните, пожалуйста, новый диалог."
 LIMIT_IP = "Слишком много обращений с вашего адреса. Попробуйте через минуту."

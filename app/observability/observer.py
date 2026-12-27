@@ -1,7 +1,7 @@
-"""What the orchestrator reports while it works: spans for Phoenix, counters for Prometheus.
+"""Что оркестратор сообщает во время работы: спаны для Phoenix, счётчики для Prometheus.
 
-One instance serves the whole process. Code that has none, as in tests, gets `OFF`: it answers
-every call and does nothing.
+Один экземпляр обслуживает весь процесс. Код без своего экземпляра, как
+в тестах, получает `OFF`: тот отвечает на любой вызов и ничего не делает.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from app.observability.tracing import INPUT, LLM_TEXT_LIMIT, Tracing
 ATTR = semconv.SpanAttributes
 Kinds = semconv.OpenInferenceSpanKindValues
 
-#: The steps that stand between the customer and the model or the services, by node name.
+#: Шаги, которые стоят между клиентом и моделью или сервисами, по имени узла.
 GUARDRAIL_STEPS = frozenset({"intake", "qa_gate"})
 
 
@@ -29,8 +29,8 @@ GUARDRAIL_STEPS = frozenset({"intake", "qa_gate"})
 class Observability:
     tracing: Tracing
     metrics: Metrics
-    #: False for a shadow replay. Its model calls are traced and paid for like any other, but
-    #: no turn and no tool call of it counts as one the service lived through.
+    #: False для повторного прогона тени. Его вызовы модели попадают в трейсы и оплачиваются,
+    #: как любые другие. Но ни его ходы, ни вызовы инструментов не идут в счёт как живые.
     live: bool = True
 
     def start(self) -> None:
@@ -39,12 +39,12 @@ class Observability:
     async def stop(self) -> None:
         await self.tracing.stop()
 
-    # --- Spans ---
+    # --- Спаны ---
 
     def turn(
         self, *, text: str, conversation_id: str, turn: int, variant: str
     ) -> AbstractContextManager[Any]:
-        """The trace of one turn: everything the turn does hangs under this span."""
+        """Трейс одного хода: всё, что делает ход, висит под этим спаном."""
         return self.tracing.span(
             "turn",
             kind=Kinds.AGENT.value,
@@ -57,7 +57,8 @@ class Observability:
         )
 
     def node(self, name: str, *, step: str | None = None) -> AbstractContextManager[Any]:
-        """A span named after the node of the graph; `step` is the label the stream shows for it."""
+        """Спан, названный по узлу графа; `step` —
+        метка, которую поток событий показывает для него."""
         return self.tracing.span(
             f"node.{name}",
             kind=Kinds.GUARDRAIL.value if name in GUARDRAIL_STEPS else Kinds.CHAIN.value,
@@ -71,7 +72,7 @@ class Observability:
         )
 
     def llm(self, record: LlmCallRecord) -> None:
-        """A model call, told about once it is over: its span and its tokens."""
+        """Вызов модели, о котором сообщают, когда он закончился: его спан и его токены."""
         self.tracing.finished(
             f"llm.{record.role}",
             kind=Kinds.LLM.value,
@@ -90,7 +91,7 @@ class Observability:
             },
             duration_ms=record.latency_ms,
             error=record.error,
-            # The latest part of a long prompt is the part that matters: the question comes last.
+            # Последняя часть длинного промпта — та, что важна: вопрос приходит последним.
             text=record.input_text[-LLM_TEXT_LIMIT:],
             output=record.output_text[:LLM_TEXT_LIMIT],
         )
@@ -102,7 +103,7 @@ class Observability:
             cost_usd=record.cost_usd,
         )
 
-    # --- Counters ---
+    # --- Счётчики ---
 
     def turn_finished(
         self,
@@ -138,12 +139,12 @@ class Observability:
         self.metrics.shadow(dimension)
 
 
-#: Answers everything, records nothing: what code sees when nothing was wired up.
+#: Отвечает на всё, ничего не записывает: то, что видит код, когда ничего не подключено.
 OFF = Observability(Tracing(None), Metrics())
 
 
 def current_trace_id() -> str | None:
-    """The trace the current code runs in, if any: logs carry it next to the spans."""
+    """Трейс, в котором работает текущий код, если он есть: логи несут его рядом со спанами."""
     context = otel_trace.get_current_span().get_span_context()
     if not context.is_valid:
         return None

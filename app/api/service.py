@@ -1,4 +1,4 @@
-"""What the routes do, without HTTP: the limits, the turn, the view of a conversation."""
+"""Что делают маршруты, без HTTP: лимиты, ход, представление диалога."""
 
 from __future__ import annotations
 
@@ -23,10 +23,10 @@ from app.state.repositories import NewMessage, StoreError, TurnRecord, ticket_nu
 
 log = structlog.get_logger(__name__)
 
-#: After this many days of silence the next message starts with a clean history.
+#: После стольких дней молчания следующее сообщение начинается с чистой истории.
 SILENCE = timedelta(days=7)
 Decision = Literal["approved", "rejected"]
-#: The token names nobody: every decision through the API is the administrator's.
+#: Токен не указывает на человека: каждое решение через API — решение администратора.
 ADMIN = "admin"
 
 
@@ -36,12 +36,12 @@ def now_utc() -> datetime:
 
 @dataclass
 class Turn:
-    """A turn that has passed the checks. The conversation stays taken until its last event."""
+    """Ход, прошедший проверки. Диалог остаётся занятым до последнего события хода."""
 
     source: AsyncIterator[Event]
     lock: ConversationLock
     conversation_id: str
-    #: Roubles for a dollar: the interface reads what the turn cost in roubles.
+    #: Рублей за доллар: интерфейс показывает стоимость хода в рублях.
     rub_per_usd: float
 
     async def events(self) -> AsyncIterator[Event]:
@@ -53,8 +53,8 @@ class Turn:
 
 
 def _in_roubles(event: Event, rub_per_usd: float) -> Event:
-    """The end of a turn says its cost in roubles as well: the ledger keeps dollars, people read
-    roubles. A turn that ran no model says nothing in dollars, and costs nothing."""
+    """Конец хода называет его стоимость и в рублях: учёт хранит доллары, а люди читают
+    рубли. Ход, на котором не работала модель, не сообщает суммы в долларах и не стоит ничего."""
     if event.type != "done":
         return event
     return Event("done", {**event.data, "cost_rub": event.data.get("cost_usd", 0.0) * rub_per_usd})
@@ -65,7 +65,7 @@ class ChatService:
         self.context = context
         self.now = now
 
-    # --- Conversations ---
+    # --- Диалоги ---
 
     async def create(self, *, user_id: str | None, ip: str | None, locale: str) -> Conversation:
         limit = self.context.settings.limits.conversations_per_minute_per_ip
@@ -75,7 +75,7 @@ class ChatService:
             "too_many_conversations",
             texts.LIMIT_IP,
         )
-        # Without an account the dialogue belongs to a random name nobody else can guess.
+        # Без учётной записи диалог принадлежит случайному имени, которое никто другой не подберёт.
         name = (user_id or f"anon-{uuid4().hex}")[:128]
         conversation = await self.context.store.create_conversation(
             user_id=name, locale=locale, client_ip=ip
@@ -90,7 +90,7 @@ class ChatService:
         return conversation
 
     async def start(self, conversation_id: UUID, text: str, *, ip: str | None) -> Turn:
-        """Check the limits and the budget, take the conversation, and say how the turn runs."""
+        """Проверить лимиты и бюджет, занять диалог и сообщить, как пойдёт ход."""
         conversation = await self._conversation(conversation_id)
         settings = self.context.settings
         limits, budget = settings.limits, settings.budget
@@ -108,7 +108,7 @@ class ChatService:
             "too_many_requests",
             texts.LIMIT_IP,
         )
-        # The spend ceilings are read from Postgres, so they hold even when Redis is away.
+        # Потолки расходов читаются из Postgres, поэтому действуют даже без Redis.
         spent = Decimal(str(conversation.cost_usd or 0))
         if spent >= Decimal(str(budget.max_cost_per_conversation_usd)):
             raise ApiError(429, "budget_exhausted", texts.LIMIT_COST)
@@ -131,13 +131,13 @@ class ChatService:
                         key,
                         rub_per_usd=self.context.pricing.rub_per_usd,
                     )
-                # Nobody is holding the dialogue any more: the bot takes it back.
+                # Диалог больше никто не держит: бот забирает его обратно.
                 await self.context.store.set_scenario(conversation_id, None, status="active")
                 conversation.status = "active"
             fresh = self.now() - conversation.last_active_at > SILENCE
             if fresh:
                 await self.context.orchestrator.reset(conversation)
-                # The reset changed the conversation; the turn starts from what is stored now.
+                # Сброс изменил диалог; ход начинается с того, что теперь в хранилище.
                 conversation = await self._conversation(conversation_id)
             release = await self.context.release_of(conversation)
             log.info(
@@ -157,13 +157,14 @@ class ChatService:
             raise
 
     async def state(self, conversation_id: UUID) -> dict[str, Any]:
-        """The conversation as the interface shows it: the dialogue, the open scenario, its wait."""
+        """Диалог в том виде, как его показывает интерфейс:
+        сам диалог, открытый сценарий, его ожидание."""
         conversation = await self._conversation(conversation_id)
         ticket = await self.context.store.open_ticket(conversation_id)
         try:
             paused = await self.context.orchestrator.open_scenario(conversation)
         except StaleScenario:
-            # The next message asks the customer to start over; nothing is shown as waiting.
+            # Следующее сообщение попросит клиента начать заново; ожидание не показывается.
             paused = None
         return {
             "id": conversation.id,
@@ -190,7 +191,7 @@ class ChatService:
         }
 
     async def reset(self, conversation_id: UUID) -> dict[str, Any]:
-        """Close the open scenario; the next message starts from nothing."""
+        """Закрыть открытый сценарий; следующее сообщение начнётся с нуля."""
         conversation = await self._conversation(conversation_id)
         key = str(conversation_id)
         await self._claim(key)
@@ -200,10 +201,10 @@ class ChatService:
             await self.context.lock.release(key)
         return {"reset": closed}
 
-    # --- Operator ---
+    # --- Оператор ---
 
     async def approvals(self) -> list[dict[str, Any]]:
-        """The queue of approvals waiting for a decision; ones that timed out are closed here."""
+        """Очередь одобрений в ожидании решения; просроченные закрываются здесь."""
         rows = await self.context.store.pending_approvals()
         for row in rows:
             if row.expires_at <= self.now():
@@ -213,7 +214,7 @@ class ChatService:
     async def decide(
         self, approval_id: UUID, decision: Decision, *, note: str | None
     ) -> dict[str, Any]:
-        """Record the operator's decision and let the scenario go on with it."""
+        """Записать решение оператора и дать сценарию продолжиться с ним."""
         approval = await self.context.store.approval(approval_id)
         if approval is None:
             raise ApiError(404, "not_found", "Заявка не найдена.")
@@ -245,7 +246,8 @@ class ChatService:
         ]
 
     async def ticket(self, ticket_id: UUID) -> dict[str, Any]:
-        """A ticket with the dialogue it came from, the messages after the handover included."""
+        """Тикет вместе с диалогом, из которого он вышел,
+        включая сообщения после передачи оператору."""
         ticket = await self._ticket(ticket_id)
         rows = await self.context.store.messages(ticket.conversation_id)
         return {
@@ -255,7 +257,7 @@ class ChatService:
         }
 
     async def release_ticket(self, ticket_id: UUID) -> dict[str, Any]:
-        """Hand the dialogue back to the bot."""
+        """Вернуть диалог боту."""
         await self._ticket(ticket_id)
         try:
             ticket = await self.context.store.release_ticket(ticket_id, by=ADMIN)
@@ -263,18 +265,19 @@ class ChatService:
             raise ApiError(409, "not_open", str(error)) from None
         return _ticket_view(ticket)
 
-    # --- Internals ---
+    # --- Внутреннее устройство ---
 
     async def _receipt(
         self, conversation: Conversation, text: str, ticket: Ticket
     ) -> AsyncIterator[Event]:
-        """An operator holds the dialogue: the message goes to the ticket, not to the graph."""
+        """Диалог держит оператор: сообщение уходит в тикет, а не в граф."""
         number = ticket_number(ticket.id)
         answer = texts.receipt(number)
         await self.context.store.record_turn(
             TurnRecord(
                 conversation_id=conversation.id,
-                # No scenario runs here; the turn is filed under the ticket it belongs to.
+                # Здесь сценарий не выполняется; ход записывается
+                # под тикетом, к которому он относится.
                 scenario_id=conversation.current_scenario_id or f"ticket-{ticket.id}",
                 turn_no=(conversation.turn_count or 0) + 1,
                 variant=conversation.variant,
@@ -323,7 +326,7 @@ class ChatService:
             raise ApiError(409, "busy", texts.BUSY) from None
 
     async def _within(self, key: str, limit: int, code: str, message: str) -> None:
-        """Count the request in its window; refuse with 429 when the window is full."""
+        """Учесть запрос в его окне; отказать с 429, когда окно заполнено."""
         if self.context.limiter is None:
             return
         result = await self.context.limiter.hit(key, limit)
@@ -381,7 +384,7 @@ def _ticket_view(row: Ticket) -> dict[str, Any]:
 
 
 def _result_of(events: list[Event]) -> dict[str, Any]:
-    """How the operator's decision ended, from the events of the turn it caused."""
+    """Чем закончилось решение оператора — по событиям хода, который оно вызвало."""
     result: dict[str, Any] = {"outcome": None, "text": "", "ticket_id": None}
     for event in events:
         if event.type == "done":

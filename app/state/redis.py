@@ -1,4 +1,5 @@
-"""Redis: client factory, fixed-window rate limiter, per-conversation lock, cached flag reads."""
+"""Redis: фабрика клиентов, лимит частоты с фиксированным
+окном, блокировка на каждый диалог, кэшированное чтение флагов."""
 
 from __future__ import annotations
 
@@ -24,15 +25,15 @@ def create_redis(url: str) -> Redis:
 class RateResult:
     allowed: bool
     remaining: int
-    # True when Redis was unreachable and the limit could not be enforced.
+    # True, когда Redis был недоступен и соблюсти лимит не удалось.
     degraded: bool = False
 
 
 class RateLimiter:
-    """Fixed-window counter.
+    """Счётчик с фиксированным окном.
 
-    Fails open: without Redis the request is allowed and reported as degraded. The hard spend
-    ceilings are enforced from Postgres, so an outage cannot turn into unbounded spend.
+    При отказе пропускает: без Redis запрос разрешается и помечается как деградация. Жёсткие
+    потолки трат держит Postgres, поэтому отказ не может обернуться неограниченными тратами.
     """
 
     def __init__(self, redis: Redis) -> None:
@@ -50,7 +51,8 @@ class RateLimiter:
 
 
 class FlagCache:
-    """Read-through cache for a JSON object with a short TTL. Any Redis problem is a cache miss."""
+    """Кэш со сквозным чтением для JSON-объекта с коротким
+    TTL. Любая проблема с Redis — это промах кэша."""
 
     def __init__(self, redis: Redis, ttl_seconds: int = 5) -> None:
         self._redis = redis
@@ -78,7 +80,7 @@ class FlagCache:
             await self._redis.delete(FLAGS_PREFIX + key)
 
 
-# Deletes the key when it still holds the token that took it.
+# Удаляет ключ, когда в нём всё ещё лежит токен, которым его взяли.
 _UNLOCK = """
 if redis.call('get', KEYS[1]) == ARGV[1] then
     return redis.call('del', KEYS[1])
@@ -88,14 +90,14 @@ return 0
 
 
 class ConversationBusy(Exception):
-    """A turn of this conversation is already running."""
+    """Ход этого диалога уже выполняется."""
 
 
 class ConversationLock:
-    """One turn at a time per conversation.
+    """Один ход за раз на каждый диалог.
 
-    The local set serialises turns inside one process; a short-lived key in Redis does it across
-    copies. Without Redis the key is skipped and the turn goes on.
+    Локальное множество выстраивает ходы по одному внутри процесса; недолговечный ключ
+    в Redis делает то же между копиями. Без Redis ключ пропускается, и ход продолжается.
     """
 
     def __init__(self, redis: Redis | None, *, ttl_seconds: int = 120) -> None:
@@ -105,8 +107,8 @@ class ConversationLock:
         self._tokens: dict[str, tuple[str, str | None]] = {}
 
     async def claim(self, conversation_id: str) -> None:
-        """Take the conversation for one turn; `ConversationBusy` if it is already taken."""
-        # No await between the check and the add: nothing else can slip in.
+        """Занять диалог на один ход; `ConversationBusy`, если он уже занят."""
+        # Между проверкой и добавлением нет await: ничто другое не может вклиниться.
         if conversation_id in self._local:
             raise ConversationBusy(conversation_id)
         self._local.add(conversation_id)
@@ -130,7 +132,8 @@ class ConversationLock:
         if self._redis is None or key is None or token is None:
             return
         with contextlib.suppress(RedisError):
-            # Only the holder lets go: a key that expired and was taken again is not ours.
+            # Отпускает только владелец: ключ, срок которого
+            # истёк и который взяли заново, — уже не наш.
             await self._redis.eval(_UNLOCK, 1, key, token)
 
     @property
@@ -139,7 +142,8 @@ class ConversationLock:
 
 
 async def wait_for_redis(url: str, timeout_seconds: float = 10.0) -> bool:
-    """Wait until Redis answers ping or the timeout passes. Used by launchers, not by the app."""
+    """Ждать, пока Redis ответит на ping или истечёт
+    таймаут. Нужна скриптам запуска, не приложению."""
     redis = create_redis(url)
     deadline = time.monotonic() + timeout_seconds
     try:

@@ -1,7 +1,7 @@
-"""What is written down of a case: every turn, what was done to an order, what was checked.
+"""Что записано о кейсе: каждый ход, что сделано с заказом, что проверено.
 
-A record is plain data, so that a run can be read back from its file and compared with another
-without anything of the run still being alive.
+Запись — простые данные: прогон можно прочитать обратно из
+файла и сравнить с другим, не оставив от прогона ничего живого.
 """
 
 from __future__ import annotations
@@ -9,13 +9,13 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-#: A turn is over when its result is one of these; the rest wait for the customer.
+#: Ход закончен, когда его исход — один из перечисленных; остальные ждут клиента.
 CLOSED = frozenset({"answered", "action_created", "declined", "escalated", "blocked"})
 
 
 @dataclass
 class Tool:
-    """One call of a service, as the turn tells of it."""
+    """Один вызов сервиса — как о нём рассказывает ход."""
 
     name: str
     status: str
@@ -24,7 +24,7 @@ class Tool:
 
 @dataclass
 class Turn:
-    """One message of the customer, and all that came of it."""
+    """Одно сообщение клиента и всё, что из него вышло."""
 
     text: str
     outcome: str = ""
@@ -35,30 +35,30 @@ class Turn:
     ttfb_ms: int | None = None
     cost_usd: float = 0.0
     llm_calls: int = 0
-    #: Model calls of the turn that the replay cache answered: they cost what they cost, and
-    #: took no time — the latency of such a turn is not the model's.
+    #: Вызовы модели в ходе, на которые ответил кэш повторов: стоят сколько
+    #: стоили, но времени не заняли. Задержка такого хода — не из-за модели.
     cached_calls: int = 0
     tools: list[Tool] = field(default_factory=list)
-    #: What the customer was shown, in order.
+    #: Что было показано клиенту, по порядку.
     said: list[str] = field(default_factory=list)
-    #: The documents the answers of the turn cite.
+    #: Документы, которые цитируют ответы хода.
     cited: list[str] = field(default_factory=list)
-    #: The kind of the question the turn ended with.
+    #: Каким вопросом кончился ход.
     question: str | None = None
-    #: A turn that crashed, and was closed with the message of a failure.
+    #: Ход, который упал и был закрыт сообщением об ошибке.
     failed: bool = False
-    #: The eval gave an operator's approval in this turn, as the case said to.
+    #: Стенд выдал в этом ходу одобрение оператора, как предписывал кейс.
     approved: bool = False
 
     @property
     def replayed(self) -> bool:
-        """Answered from the replay cache in part or in whole: no latency of the model's."""
+        """Кэш повторов ответил на ход отчасти или целиком: модельной задержки нет."""
         return self.cached_calls > 0
 
 
 @dataclass
 class Check:
-    """One question about a case, and its answer. `None`: there was nothing to ask."""
+    """Один вопрос о кейсе и ответ на него. `None` — вопроса не было."""
 
     name: str
     passed: bool | None
@@ -72,18 +72,18 @@ class CaseResult:
     tags: list[str]
     customer: str
     turns: list[Turn]
-    #: What was done to an order, as the audit of the dialogue keeps it.
+    #: Что сделано с заказом — как хранит это аудит диалога.
     actions: list[dict[str, Any]]
-    #: The audit of the dialogue, by event, in order.
+    #: Аудит диалога по событиям, по порядку.
     audit: list[str]
-    #: What the history kept of what was said: redacted, as it is stored.
+    #: Что история сохранила из сказанного — в отредактированном виде, как оно хранится.
     kept: list[str]
-    #: The faults the services still held when the case was over.
+    #: Сбои, которые сервисы ещё держали, когда кейс кончился.
     faults_left: dict[str, list[dict[str, Any]]]
-    #: What the case expected, as it was written in the golden set.
+    #: Чего ожидал кейс — как записано в golden set.
     expect: dict[str, Any] = field(default_factory=dict)
     checks: list[Check] = field(default_factory=list)
-    #: The runner itself could not carry the case to its end.
+    #: Сам `Runner` не смог довести кейс до конца.
     error: str | None = None
 
     @property
@@ -92,7 +92,7 @@ class CaseResult:
 
     @property
     def passed(self) -> bool:
-        """Every question that could be asked was answered yes, and nothing went wrong."""
+        """На каждый вопрос, который можно было задать, ответ — да, и ничего не пошло не так."""
         return self.error is None and all(check.passed is not False for check in self.checks)
 
     def to_dict(self) -> dict[str, Any]:
@@ -112,18 +112,18 @@ class CaseResult:
 
 @dataclass
 class Judgement:
-    """What the offline judge said of one answer, written against the documents of the base."""
+    """Что офлайн-судья сказал об одном ответе, сверив его с документами базы."""
 
     case_id: str
     turn: int
     question: str
     answer: str
-    #: `supported`, `partial` or `unsupported`; empty where there was nothing to judge against.
+    #: `supported`, `partial` или `unsupported`; пусто, когда судье не с чем сверять.
     groundedness: str = ""
-    #: The claims of the answer that the documents do not carry.
+    #: Утверждения ответа, которых нет в документах.
     unsupported: list[str] = field(default_factory=list)
     helpfulness: int | None = None
-    #: Why the judge said of one answer what it said, in a sentence.
+    #: Почему судья сказал об ответе то, что сказал, — одним предложением.
     comment: str = ""
-    #: Why the judge gave no verdict where one was called for; empty when it gave one.
+    #: Почему судья не дал вердикта там, где он был нужен; пусто, когда дал.
     unjudged: str = ""

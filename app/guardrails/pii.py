@@ -1,4 +1,4 @@
-"""Personal data in free text: detection for the logs, redaction before anything is written."""
+"""Персональные данные в свободном тексте: обнаружение для логов, маскирование до любой записи."""
 
 from __future__ import annotations
 
@@ -15,24 +15,26 @@ PLACEHOLDERS: dict[PiiKind, str] = {
     "passport": "[PASSPORT]",
 }
 
-# Russian mobile and city numbers: ten digits as 3-3-2-2, with a space, a dash or brackets in
-# between, and an optional +7, 7 or 8 in front. Not inside a longer run of digits. The separators
-# belong to the prefix: without one, the space before the number stays in place.
+# Российские мобильные и городские номера: десять цифр в порядке 3-3-2-2, между группами пробел,
+# дефис или скобки, впереди необязательные +7, 7 или 8. Не внутри более длинной последовательности
+# цифр. Разделители входят в префикс: без него пробел перед номером остаётся на месте.
 PHONE = re.compile(
     r"(?<![\d-])(?:(?:\+7|7|8)[-\s()]*)?\(?\d{3}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)"
 )
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-# Thirteen to nineteen digits, as on a card, with single spaces or dashes in between.
+# От тринадцати до девятнадцати цифр, как на карте, с одиночными пробелами или дефисами между ними.
 CARD = re.compile(r"(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])")
 PASSPORT = re.compile(r"(?<!\d)\d{4} \d{6}(?!\d)")
-# An identifier as it is written in text: eight, four, four, four and twelve hex digits. Thirteen
-# of its digits may be joined by dashes and read as a card; a card is never this long, nor in
-# groups of this shape. An identifier is not personal data: it is left out of the masking.
+# Идентификатор в том виде, как его пишут в тексте: восемь, четыре, четыре, четыре
+# и двенадцать шестнадцатеричных цифр. Тринадцать его цифр могут соединиться
+# дефисами и сойти за карту; карта никогда не бывает такой длинной и не делится на
+# группы такой формы. Идентификатор — не персональные данные: он не маскируется.
 IDENTIFIER = re.compile(
     r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
 )
 _KEEP = re.compile("\ue000(\\d+)\ue001")
-#: Marks an identifier while the patterns run: characters no customer types and no pattern matches.
+#: Помечает идентификатор, пока работают шаблоны: символы, которых
+#: не вводит ни один клиент и которые не ловит ни один шаблон.
 _BEGIN, _END = "\ue000", "\ue001"
 
 _ORDER = tuple[PiiKind, re.Pattern[str]]
@@ -47,12 +49,12 @@ PATTERNS: list[_ORDER] = [
 @dataclass(frozen=True, slots=True)
 class Redaction:
     text: str
-    #: Kinds that were found, each once, in a fixed order.
+    #: Найденные виды, каждый по одному разу, в фиксированном порядке.
     found: tuple[PiiKind, ...]
 
 
 def redact(text: str) -> Redaction:
-    """Every phone, email, card and passport number becomes a placeholder. Identifiers stay."""
+    """Телефон, почта, номер карты и паспорта заменяются маской. Идентификаторы остаются."""
     shielded, kept = _shield(text)
     found: set[PiiKind] = set()
     for kind, pattern in PATTERNS:
@@ -66,7 +68,8 @@ def redact(text: str) -> Redaction:
 
 
 def has_card_number(text: str) -> bool:
-    """A Luhn-valid number of thirteen to nineteen digits: a card, not an order number."""
+    """Число от тринадцати до девятнадцати цифр,
+    проходящее проверку Луна: карта, а не номер заказа."""
     shielded, _ = _shield(text)
     for match in CARD.finditer(shielded):
         digits = "".join(char for char in match.group(0) if char.isdigit())
@@ -76,7 +79,7 @@ def has_card_number(text: str) -> bool:
 
 
 def _shield(text: str) -> tuple[str, list[str]]:
-    """The text with every identifier put aside, and the identifiers in the order they came."""
+    """Текст, из которого убраны все идентификаторы, и сами идентификаторы в порядке появления."""
     kept: list[str] = []
 
     def aside(match: re.Match[str]) -> str:

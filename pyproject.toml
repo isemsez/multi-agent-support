@@ -59,7 +59,7 @@ extend-exclude = ["app/integrations/clients"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "ASYNC", "RUF"]
-# RUF001-003: Russian text in strings and comments is intentional.
+# RUF001-003: русский текст в строках и комментариях задан намеренно.
 ignore = ["RUF001", "RUF002", "RUF003"]
 
 [tool.mypy]

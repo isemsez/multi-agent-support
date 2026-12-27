@@ -1,4 +1,4 @@
-"""API and domain models of the refunds service."""
+"""Модели API и домена сервиса возвратов."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ class EligibilityRequest(BaseModel):
 class EligibilityResponse(BaseModel):
     eligible: bool
     code: EligibilityCode
-    # The most that can be refunded for this order right now; zero when not eligible.
+    # Максимум, который можно вернуть по этому заказу прямо сейчас; ноль, если права на возврат нет.
     max_amount: float
     currency: str
     policy_ref: str
@@ -41,5 +41,5 @@ class Refund(BaseModel):
 
 
 class ServiceSettings(BaseModel):
-    # Return window in days; mirrors the active version of the refund policy.
+    # Окно возврата в днях; повторяет активную версию политики возврата.
     refund_window_days: int = Field(ge=0, le=3650)

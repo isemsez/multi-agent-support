@@ -1,1 +1,1 @@
-"""Agents: router, knowledge, action. Each is a thin layer of logic over one or two prompts."""
+"""Агенты: router, knowledge, action. Каждый — тонкий слой логики над одним или двумя промптами."""

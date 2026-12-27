@@ -1,4 +1,4 @@
-"""ORM models. Domain tables live next to the LangGraph checkpoint tables in one database."""
+"""ORM-модели. Таблицы домена лежат рядом с таблицами чекпоинтов LangGraph в одной базе данных."""
 
 from __future__ import annotations
 
@@ -82,7 +82,7 @@ class Message(Base):
 
 
 class TurnStat(Base):
-    """One row per live turn; the source of cost reports and of the canary window."""
+    """Одна строка на живой ход; отсюда берутся отчёты о стоимости и окно canary."""
 
     __tablename__ = "turn_stats"
 
@@ -96,7 +96,7 @@ class TurnStat(Base):
     outcome: Mapped[str | None] = mapped_column(String(32))
     escalation_reason: Mapped[str | None] = mapped_column(String(64))
     latency_ms: Mapped[int] = mapped_column(Integer)
-    # Time to the first visible answer: first token in `stream`, full answer in `strict`.
+    # Время до первого видимого ответа: первый токен в `stream`, полный ответ в `strict`.
     ttfb_ms: Mapped[int | None] = mapped_column(Integer)
     qa_mode: Mapped[str | None] = mapped_column(String(16))
     llm_calls: Mapped[int] = mapped_column(Integer, default=0)
@@ -127,7 +127,7 @@ class Ticket(Base):
 
 
 class Approval(Base):
-    """A pending irreversible action waiting for an operator's decision."""
+    """Необратимое действие, которое ждёт решения оператора."""
 
     __tablename__ = "approvals"
 
@@ -143,7 +143,8 @@ class Approval(Base):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     decided_by: Mapped[str | None] = mapped_column(String(128))
     note: Mapped[str | None] = mapped_column(Text)
-    # Messages the user sent while the action was pending, as {"items": [...]}.
+    # Сообщения, которые пользователь отправил, пока
+    # действие ждало решения, — в виде `{"items": [...]}`.
     comments: Mapped[dict[str, Any] | None] = mapped_column(default=None)
 
 
@@ -157,9 +158,9 @@ class ShadowQueueItem(Base):
     input: Mapped[dict[str, Any]] = mapped_column()
     # queued | running | done | failed
     status: Mapped[str] = mapped_column(String(16), default="queued", index=True)
-    #: The order of arrival: a number that only grows. `created_at` is what a clock said, and a
-    #: clock can be stepped back — by seconds at a time, in a virtual machine — which would make
-    #: a later turn read as an earlier one, and be replayed first.
+    #: Порядок прибытия: число, которое только растёт. `created_at` — показание
+    #: часов, а часы могут уйти назад — по секунде за раз, в виртуальной
+    #: машине. Тогда поздний ход сойдёт за ранний и будет повторён первым.
     position: Mapped[int] = mapped_column(BigInteger, Identity(), nullable=False)
     created_at: Mapped[datetime] = _created()
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -177,7 +178,7 @@ class ShadowRun(Base):
     )
     conversation_id: Mapped[UUID] = _fk("conversations.id")
     turn_no: Mapped[int] = mapped_column(Integer)
-    #: The live turn, and the replay of it: what each came to, on what variant.
+    #: Живой ход и его повторный прогон: к чему пришёл каждый и на каком варианте.
     live: Mapped[dict[str, Any]] = mapped_column()
     candidate: Mapped[dict[str, Any]] = mapped_column()
     diff: Mapped[dict[str, Any]] = mapped_column()
@@ -202,8 +203,8 @@ class RolloutEvent(Base):
     # flag_set | rollback | assignment
     kind: Mapped[str] = mapped_column(String(32))
     detail: Mapped[dict[str, Any] | None] = mapped_column(default=None)
-    #: The order of arrival: a number that only grows, where a clock reading cannot be trusted
-    #: to keep one (`ShadowQueueItem.position`).
+    #: Порядок прибытия: число, которое только растёт, — показаниям
+    #: часов порядок доверять нельзя (`ShadowQueueItem.position`).
     position: Mapped[int] = mapped_column(BigInteger, Identity(), nullable=False)
     created_at: Mapped[datetime] = _created()
 
@@ -211,17 +212,17 @@ class RolloutEvent(Base):
 
 
 class AuditLog(Base):
-    """Irreversible effects and operator decisions. Never deleted by cleanup."""
+    """Необратимые действия и решения операторов. При очистке никогда не удаляется."""
 
     __tablename__ = "audit_log"
 
     id: Mapped[UUID] = _uuid_pk()
-    # References are plain columns on purpose: the log outlives the dialog.
+    # Ссылки сделаны простыми столбцами намеренно: журнал переживает диалог.
     conversation_id: Mapped[UUID | None] = mapped_column(PgUUID(as_uuid=True), index=True)
     scenario_id: Mapped[str | None] = mapped_column(String(64))
     event_type: Mapped[str] = mapped_column(String(64))
     payload: Mapped[dict[str, Any] | None] = mapped_column(default=None)
-    #: The order in which it happened: a number that only grows (`ShadowQueueItem.position`).
+    #: Порядок, в котором это произошло: число, которое только растёт (`ShadowQueueItem.position`).
     position: Mapped[int] = mapped_column(BigInteger, Identity(), nullable=False)
     created_at: Mapped[datetime] = _created()
 
@@ -235,7 +236,7 @@ class RagDocument(Base):
 
 
 class RagIndexVersion(Base):
-    """Exactly one active version per document; retrieval only reads active versions."""
+    """Ровно одна активная версия на документ; поиск читает только активные версии."""
 
     __tablename__ = "rag_index_versions"
 
@@ -259,7 +260,8 @@ class RagIndexVersion(Base):
 class RagChunk(Base):
     __tablename__ = "rag_chunks"
 
-    # chunk_id is derived as uuid5(doc_id, version, position), so re-ingestion overwrites in place.
+    # chunk_id вычисляется как uuid5(doc_id, version, position),
+    # поэтому при повторной загрузке чанк перезаписывается на месте.
     chunk_id: Mapped[UUID] = mapped_column(PgUUID(as_uuid=True), primary_key=True)
     doc_id: Mapped[str] = mapped_column(String(64))
     version: Mapped[str] = mapped_column(String(32))
@@ -267,7 +269,7 @@ class RagChunk(Base):
     heading_path: Mapped[list[str]] = mapped_column(default=list)
     content: Mapped[str] = mapped_column(Text)
     embedding: Mapped[Any] = mapped_column(Vector(EMBEDDING_DIM))
-    # Russian stems catch word forms; `simple` keeps exact tokens such as article numbers.
+    # Русские основы ловят словоформы; `simple` хранит точные токены вроде номеров заказов.
     tsv: Mapped[Any] = mapped_column(
         TSVECTOR,
         Computed(
@@ -279,7 +281,7 @@ class RagChunk(Base):
     meta: Mapped[dict[str, Any] | None] = mapped_column(default=None)
 
     __table_args__ = (
-        # The pair identifies the index version the chunk belongs to.
+        # Пара определяет версию индекса, к которой принадлежит чанк.
         ForeignKeyConstraint(
             ["doc_id", "version"],
             ["rag_index_versions.doc_id", "rag_index_versions.version"],

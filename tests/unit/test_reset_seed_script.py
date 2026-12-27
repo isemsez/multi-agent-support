@@ -1,4 +1,4 @@
-"""The command that returns the mock services to their seed, as `make seed` calls it."""
+"""Команда, возвращающая mock-сервисы к их семени; её вызывает `make seed`."""
 
 from __future__ import annotations
 
@@ -27,10 +27,9 @@ def settings(**what: Any) -> Settings:
 
 
 class Services:
-    """What the two mock services were asked, and what they answer to a reset.
+    """О чём спрашивали два mock-сервиса и что они отвечают на сброс.
 
-    Chaos is switched off on them unless `chaos` is set: then there is nothing to clear, and
-    they answer 404 to it.
+    Сбои на них выключены, если не задан `chaos`: тогда чистить нечего, и они отвечают 404.
     """
 
     def __init__(self, *answers: int, chaos: bool = False) -> None:

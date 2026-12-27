@@ -1,18 +1,18 @@
-"""Finds the relevance threshold at which the knowledge base may be trusted, on labelled questions.
+"""Ищет порог релевантности, при котором базе знаний можно доверять, — на размеченных вопросах.
 
     uv run python scripts/calibrate_retrieval.py                  both modes of search
     uv run python scripts/calibrate_retrieval.py --mode hybrid   one mode
     uv run python scripts/calibrate_retrieval.py --from 0.4 --to 0.7 --step 0.01
 
-A question that the knowledge base can answer must score at or above the threshold, and the
-search must have found one of the documents that answer it. A question the base has nothing
-about must score below it. The questions of the first kind come from the faq cases of the
-golden set, with the documents each case names; of the second, from
-`evals/retrieval_calibration.yaml`. For every threshold the sweep counts what would be answered
-rightly, answered wrongly and not answered at all, and names the threshold with the best F1.
+Вопрос, на который база знаний может ответить, должен набрать порог или выше, и
+    поиск должен найти один из документов с ответом. Вопрос, о котором в базе ничего
+    нет, должен набрать ниже порога. Вопросы первого рода берутся из faq-кейсов
+    golden set вместе с документами, которые называет каждый кейс; второго рода — из
+    `evals/retrieval_calibration.yaml`. Для каждого порога перебор считает, что было бы
+    отвечено верно, что неверно и что не отвечено вовсе, и называет порог с лучшим F1.
 
-It asks no chat model, so it runs without a key. It needs Ollama for the embeddings, and the
-database of the evals, which it makes ready as a run does.
+Скрипт не спрашивает чат-модель, поэтому работает без ключа. Ему нужны Ollama
+    для эмбеддингов и база данных оценок, которую он готовит так же, как прогон.
 """
 
 from __future__ import annotations
@@ -43,22 +43,23 @@ from evals.services import ServicesError
 
 CALIBRATION = Path(__file__).resolve().parents[1] / "evals" / "retrieval_calibration.yaml"
 OUT = Path(__file__).resolve().parents[1] / "evals" / "out" / "retrieval-calibration.md"
-#: The family whose cases are questions to the knowledge base.
+#: Семейство, чьи кейсы — вопросы к базе знаний.
 FAMILY = "faq"
 SAID = {"hit": "нужный документ", "wrong": "не тот документ", "off": "вне базы"}
 
 Kind = Literal["hit", "wrong", "off"]
 
-#: What a wrong answer costs against a question handed over that the base could have answered.
-#: A wrong answer misleads the customer, who comes back with it; a hand-over costs an operator
-#: a minute. F1 would not tell them apart the way the design does — it prefers four answers with
-#: one wrong to three with one handed over — so the threshold is chosen by this price instead.
+#: Сколько стоит неверный ответ против вопроса, переданного оператору, хотя база могла бы ответить.
+#: Неверный ответ вводит клиента в заблуждение, и он возвращается с ним; передача оператору стоит
+#: оператору минуты. F1 не различила бы их так, как задумано: она предпочитает четыре ответа с
+#: одной ошибкой трём ответам с одной передачей оператору. Поэтому порог выбирается по этой цене.
 WRONG_ANSWER = 3.0
 
 
 @dataclass(frozen=True, slots=True)
 class Mark:
-    """One question as the search saw it: how relevant it looked, and what it really was."""
+    """Один вопрос таким, каким его увидел поиск: насколько
+    он выглядел релевантным и чем был на самом деле."""
 
     question: str
     score: float
@@ -72,13 +73,13 @@ class Mark:
 @dataclass(frozen=True, slots=True)
 class Row:
     threshold: float
-    #: Questions at or above the threshold: answered from the knowledge base.
+    #: Вопросы на пороге и выше: отвечены из базы знаний.
     accepted: int
-    #: Of those, answered from a document that really answers the question.
+    #: Из них отвеченные из документа, который действительно отвечает на вопрос.
     right: int
-    #: Of those, answered from the wrong documents, or from nothing that answers the question.
+    #: Из них отвеченные из не тех документов или из того, что не отвечает на вопрос.
     wrong: int
-    #: Questions the base answers, which would have been handed over instead.
+    #: Вопросы, на которые база отвечает, хотя вместо этого они были бы переданы оператору.
     missed: int
 
     @property
@@ -97,17 +98,18 @@ class Row:
 
     @property
     def price(self) -> float:
-        """What the threshold comes to: wrong answers at `WRONG_ANSWER`, hand-overs at one."""
+        """Во что обходится порог: неверные ответы по цене
+        `WRONG_ANSWER`, передачи оператору по единице."""
         return self.wrong * WRONG_ANSWER + self.missed
 
 
 def sweep(marks: Sequence[Mark], thresholds: Sequence[float]) -> list[Row]:
-    """What every threshold would have made of the questions."""
+    """Что каждый порог сделал бы с вопросами."""
     positives = sum(mark.positive for mark in marks)
     rows = []
     for value in thresholds:
-        # Scores are kept to four decimals; a threshold is compared at the same precision, so
-        # that "0.57" does not turn into 0.5700000000000001 on the way.
+        # Оценки хранятся с четырьмя десятичными знаками; порог сравнивается с той
+        # же точностью, чтобы «0.57» не превратился по пути в 0.5700000000000001.
         threshold = round(value, 4)
         accepted = [mark for mark in marks if mark.score >= threshold]
         right = sum(mark.kind == "hit" for mark in accepted)
@@ -124,8 +126,8 @@ def sweep(marks: Sequence[Mark], thresholds: Sequence[float]) -> list[Row]:
 
 
 def choose(rows: Sequence[Row]) -> Row | None:
-    """The threshold in the middle of the widest stretch where the price is at its lowest: as
-    far from answering what should be handed over as from handing over what should be answered."""
+    """Порог в середине самого широкого отрезка с наименьшей ценой. Он одинаково далеко и от
+    ответов на то, что надо передавать оператору, и от передачи того, на что надо отвечать."""
     run = best_stretch(rows)
     return (
         min(run, key=lambda row: abs(row.threshold - (run[0].threshold + run[-1].threshold) / 2))
@@ -135,7 +137,7 @@ def choose(rows: Sequence[Row]) -> Row | None:
 
 
 def best_stretch(rows: Sequence[Row]) -> list[Row]:
-    """The widest unbroken run of thresholds with the lowest price, from the lowest up."""
+    """Самый длинный непрерывный отрезок порогов с наименьшей ценой, от наименьшего и вверх."""
     if not rows:
         return []
     best = min(row.price for row in rows)
@@ -158,7 +160,7 @@ def thresholds(first: float, to: float, step: float) -> list[float]:
 
 
 def questions(cases: Sequence[Case], off_topic: Sequence[str]) -> list[tuple[str, tuple[str, ...]]]:
-    """A question and the documents that answer it; none, where the base has nothing to say."""
+    """Вопрос и документы, которые на него отвечают; пустой список, если базе нечего сказать."""
     labelled = [
         (case.turns[0], tuple(case.expect.cite_docs or case.expect.cite_any))
         for case in cases
@@ -173,7 +175,7 @@ async def measure(
     labelled: Sequence[tuple[str, tuple[str, ...]]],
     mode: RetrievalMode,
 ) -> list[Mark]:
-    """Every question as one mode of search sees it."""
+    """Каждый вопрос, как его видит один режим поиска."""
     retriever = Retriever(embedder, RetrievalConfig(mode=mode))
     marks = []
     for question, documents in labelled:
@@ -188,7 +190,7 @@ async def measure(
 
 
 def render(mode: RetrievalMode, marks: Sequence[Mark], rows: Sequence[Row], model: str) -> str:
-    """The calibration of one mode, in Russian: the questions, the sweep, the choice."""
+    """Калибровка одного режима, по-русски: вопросы, перебор порогов, выбор."""
     best = choose(rows)
     positive = sum(mark.positive for mark in marks)
     head = [
@@ -205,7 +207,8 @@ def render(mode: RetrievalMode, marks: Sequence[Mark], rows: Sequence[Row], mode
 
 
 def _questions(marks: Sequence[Mark]) -> list[str]:
-    """The questions by how relevant they looked: where the two kinds stop being told apart."""
+    """Вопросы по тому, насколько релевантными они
+    выглядели: там, где два рода перестают различаться."""
     lines = [
         "## Вопросы",
         "",
@@ -286,7 +289,7 @@ async def main(argv: Sequence[str] | None = None) -> int:
         db = Database.connect(url, pool_size=2)
         try:
             parts = []
-            # The parser lets only the two names of the modes through.
+            # Парсер пропускает только эти два имени режимов.
             modes: list[RetrievalMode] = args.mode or ["hybrid", "vector"]
             for mode in modes:
                 marks = await measure(db, embedder, labelled, mode)

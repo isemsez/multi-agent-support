@@ -1,9 +1,9 @@
-# One image for everything written in Python here — the application, the shadow worker, the two
-# mock services, and the migration with the indexing — each started with a command of its own
-# in docker-compose.demo.yml, and every one of them through docker/entrypoint.sh.
+# Один образ для всего написанного здесь на Python — приложение, воркер
+# тени, два mock-сервиса, миграция с индексацией. Каждый запускается своей
+# командой в docker-compose.demo.yml, и все — через docker/entrypoint.sh.
 #
-# The project is not installed into the image: it is the working tree with its dependencies
-# beside it, as it is for `make dev`, and PYTHONPATH points at the tree.
+# Проект в образ не устанавливается: это рабочее дерево с зависимостями
+# рядом, как и для `make dev`, а PYTHONPATH указывает на дерево.
 
 FROM python:3.13-slim AS dependencies
 
@@ -13,7 +13,7 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 
-# What the code needs, before the code: the lock file changes far less often than the code does.
+# То, что нужно коду, — перед кодом: lock-файл меняется гораздо реже, чем код.
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-install-project --no-dev
 
@@ -31,9 +31,9 @@ COPY --from=dependencies /app/.venv ./.venv
 COPY . .
 RUN chmod 755 docker/entrypoint.sh docker/migrate.sh
 
-# What is written at run: the state of the mock services, which a demo changes; and the admin
-# token of a demo, in a volume mounted at /demo (docker/entrypoint.sh). A volume mounted over a
-# directory of the image starts with its owner, so both belong to the user of the services.
+# Что пишется при работе: состояние mock-сервисов, которое меняется во время демо, и токен
+# интерфейса демо — в томе, смонтированном в /demo (docker/entrypoint.sh). Том поверх каталога
+# образа стартует с его владельцем, поэтому оба каталога принадлежат пользователю сервисов.
 RUN mkdir -p data/mock /demo && chown support data/mock /demo
 
 USER support

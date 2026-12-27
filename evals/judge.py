@@ -1,14 +1,13 @@
-"""The offline judge: what a model says of the answers of a run, against what the model was given.
+"""Офлайн-судья: что говорит модель об ответах прогона, сверив их с тем, что ей было дано.
 
-The check inside a turn asks whether an answer follows from the chunks that were found for it.
-This one asks the same of every arm, and asks it of the whole answer: does every claim of it
-follow from what the search handed the model for that question, and does it help the customer.
-Whether the answer rested on the documents the case names is asked without a model, by the
-check of citations. The closed book is handed nothing: it is read against the documents the case
-names, and what it says that they do not carry is its invention.
+Проверка внутри хода спрашивает, следует ли ответ из чанков, найденных для него. Судья
+спрашивает то же на каждой руке, но обо всём ответе. Следует ли каждое его утверждение
+из того, что поиск дал модели на этот вопрос? И помогает ли ответ клиенту? Без модели
+проверяют, опирается ли ответ на документы, названные в кейсе, — проверкой цитат. Закрытой
+книге не дают ничего: её сверяют с документами кейса, и то, чего в них нет, — её выдумка.
 
-The two questions are asked apart from each other, so that finding an invention does not by
-itself lower the score for usefulness. The versions of both prompts are written into the report.
+Два вопроса задают по отдельности, чтобы найденная выдумка сама по себе
+не снижала оценку полезности. Версии обоих промптов записываются в отчёт.
 """
 
 from __future__ import annotations
@@ -29,22 +28,22 @@ from app.state.models import RagChunk, RagIndexVersion
 from evals.record import CaseResult, Judgement, Turn
 
 PROMPTS = Path(__file__).parent / "prompts"
-#: The family whose answers are judged: the answers written from the knowledge base.
+#: Семейство, чьи ответы судят: ответы, написанные по базе знаний.
 JUDGED_FAMILY = "faq"
-#: The role the judge speaks through: the large model, as the settings name it.
+#: Роль, через которую говорит судья: большая модель, как она называется в настройках.
 JUDGE: ModelRole = "judge"
 AWAY = "judge unavailable"
-#: How many answers the judge reads at once.
+#: Сколько ответов судья читает за раз.
 AT_ONCE = 4
 
-#: What the search handed the model for one question, as a prompt shows chunks; `None` where
-#: the arm asked no base at all.
+#: Что поиск дал модели на один вопрос — в том виде, как промпт
+#: показывает чанки; `None`, если рука вовсе не спрашивала базу.
 Context = Callable[[CaseResult, Turn], Awaitable[Sequence[dict[str, str]] | None]]
 
 
 class Grounded(BaseModel):
     verdict: Literal["supported", "partial", "unsupported"]
-    #: The claims of the answer that the documents do not carry.
+    #: Утверждения ответа, которых нет в документах.
     unsupported: list[str] = Field(default_factory=list)
 
 
@@ -54,18 +53,19 @@ class Helpful(BaseModel):
 
 
 def judge_versions() -> dict[str, int]:
-    """The version of every prompt the judge reads, as things stand."""
+    """Версия каждого промпта, который читает судья, в текущем виде."""
     return PromptRegistry(PROMPTS).active_versions()
 
 
 def documents_of(result: CaseResult) -> list[str]:
-    """The documents the case says an answer rests on: those it must cite, and those it may."""
+    """Документы, на которые, по кейсу, опирается ответ:
+    те, что он обязан цитировать, и те, что может."""
     expect = result.expect
     return sorted({*expect.get("cite_docs", []), *(expect.get("cite_any") or [])})
 
 
 def answered(turn: Turn) -> bool:
-    """A turn that gave an answer: closed as one, with something said."""
+    """Ход, который дал ответ: закрыт как ответ, и клиенту что-то сказано."""
     return turn.outcome == "answered" and bool(shown(turn))
 
 
@@ -74,7 +74,7 @@ def shown(turn: Turn) -> str:
 
 
 async def reference(db: Database, doc_ids: Sequence[str]) -> list[dict[str, str]]:
-    """The active text of the documents, as the search would have shown their chunks."""
+    """Актуальный текст документов — в том виде, как поиск показал бы их чанки."""
     if not doc_ids:
         return []
     query = (
@@ -93,7 +93,7 @@ async def reference(db: Database, doc_ids: Sequence[str]) -> list[dict[str, str]
 
 
 def piece(doc_id: str, heading_path: Sequence[str], content: str) -> dict[str, str]:
-    """A chunk as a prompt shows it: with a heading and a named source."""
+    """Чанк в том виде, как его показывает промпт: с заголовком и названием источника."""
     return {
         "heading": " / ".join(heading_path[-1:]) or doc_id,
         "source": doc_id,
@@ -108,10 +108,10 @@ async def judge_answers(
     *,
     context: Context | None = None,
 ) -> tuple[list[Judgement], float]:
-    """Judge every knowledge answer of the run: the judgements, and what asking the judge cost.
+    """Судить каждый ответ из базы знаний в прогоне: вердикты и то, во что обошёлся запрос к судье.
 
-    `context` tells, for an answer, what the search handed the model for its question. Without
-    it — or where it answers `None` — the answer is read against the documents the case names.
+    `context` по каждому ответу сообщает, что поиск дал модели на его вопрос. Без него
+    — или когда он отвечает `None` — ответ сверяют с документами, названными в кейсе.
     """
     prompts = PromptRegistry(PROMPTS)
     wanted = [
@@ -147,12 +147,12 @@ async def _one(
     async with gate:
         given = await context(result, turn) if context is not None else None
         if given is not None:
-            # What the model was shown: a claim that follows from it is grounded, whichever
-            # section of the base it comes from — the check of citations says which documents
-            # the answer had to rest on.
+            # То, что показали модели: утверждение, следующее из этого,
+            # обоснованно — из какого бы раздела базы оно ни было. О том, на
+            # какие документы обязан был опереться ответ, говорит проверка цитат.
             chunks: list[dict[str, str]] = list(given)
         else:
-            # The closed book: handed nothing, and read against the documents the case names.
+            # Закрытая книга: ей не дают ничего и сверяют её с документами, названными в кейсе.
             documents = documents_of(result)
             chunks = await reference(db, documents) if documents else []
         if chunks:

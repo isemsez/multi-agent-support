@@ -1,4 +1,4 @@
-"""Rank fusion, query building and the fake embedder."""
+"""Слияние рангов, сборка запроса и подставной эмбеддер."""
 
 from __future__ import annotations
 
@@ -21,7 +21,8 @@ A, B, C, D = (UUID(int=value) for value in (1, 2, 3, 4))
 def test_fusion_adds_the_votes_of_every_list() -> None:
     scores = reciprocal_rank_fusion([A, B, C], [B, A, D], k=60)
 
-    # A and B are both ranked first and second: same total. Single-list items score less.
+    # A и B занимают первое и второе места в обоих списках: сумма
+    # одинакова. Элементы, попавшие лишь в один список, набирают меньше.
     assert scores[A] == pytest.approx(scores[B])
     assert scores[B] > scores[C]
     assert scores[C] == scores[D] == 1 / 63
@@ -43,8 +44,8 @@ def test_content_tokens_drop_stopwords_and_short_words() -> None:
 
 
 def test_a_preposition_is_not_evidence_of_what_is_asked() -> None:
-    """ "За" kept the question about bonuses from matching as a whole: no section has that
-    preposition, and so the search fell back to any word — to every section about orders."""
+    """Предлог «За» мешает вопросу о бонусах совпасть целиком. Ни один раздел не содержит
+    этого предлога, поэтому поиск откатывается к отдельным словам — ко всем разделам о заказах."""
     assert content_tokens("Когда начисляются бонусы за заказ?") == [
         "начисляются",
         "бонусы",
@@ -55,7 +56,7 @@ def test_a_preposition_is_not_evidence_of_what_is_asked() -> None:
 def test_lexical_query_builders() -> None:
     word = "plainto_tsquery('russian', :t{0}) || plainto_tsquery('simple', :t{0})"
     expression, params = and_tsquery(["срок", "возврат"])
-    # Each word in brackets: read from left to right, `a || b && c` asks for `c` alone.
+    # Каждое слово в скобках: при чтении слева направо `a || b && c` требует одного лишь `c`.
     assert expression == f"({word.format(0)}) && ({word.format(1)})"
     assert params == {"t0": "срок", "t1": "возврат"}
 
@@ -84,14 +85,14 @@ def test_fake_embedder_is_deterministic_and_prefers_shared_words() -> None:
 
 
 def test_question_words_are_not_evidence_that_the_base_answers() -> None:
-    # "Сколько", "когда" and "где" ask; they do not say what is asked about.
+    # «Сколько», «когда» и «где» задают вопрос; они не говорят, о чём он.
     assert content_tokens("Сколько будет два плюс два?") == ["два", "плюс", "два"]
     assert content_tokens("Когда вернутся деньги?") == ["вернутся", "деньги"]
     assert content_tokens("В каком году основан город?") == ["году", "основан", "город"]
 
 
 def test_the_fake_embedder_puts_unrelated_texts_where_a_model_puts_them() -> None:
-    """Not at zero: a real model keeps 0.25–0.40 between texts that have nothing in common."""
+    """Не в нуле: настоящая модель даёт 0.25–0.40 между текстами, у которых нет ничего общего."""
     embedder = FakeEmbedder()
 
     def cosine(left: str, right: str) -> float:
@@ -100,6 +101,7 @@ def test_the_fake_embedder_puts_unrelated_texts_where_a_model_puts_them() -> Non
 
     assert cosine("рецепт борща", "прогноз погоды") == pytest.approx(UNRELATED)
     assert cosine("срок возврата товара", "срок возврата товара") == pytest.approx(1.0)
-    # A question against the text that answers it: well above two texts with nothing in common.
+    # Вопрос против текста, который на него отвечает:
+    # заметно выше двух текстов, у которых нет ничего общего.
     shared = cosine("срок возврата товара", "в течение какого срока можно вернуть товар")
     assert UNRELATED + 0.1 < shared < 1.0

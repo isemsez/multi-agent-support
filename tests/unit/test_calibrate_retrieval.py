@@ -1,4 +1,4 @@
-"""The sweep and the choice of the retrieval threshold calibration; no database, no model."""
+"""Перебор и выбор калибровки порога поиска; ни базы данных, ни модели."""
 
 from __future__ import annotations
 
@@ -39,21 +39,21 @@ def test_a_threshold_is_judged_by_what_it_would_have_answered() -> None:
 
     low, middle, high = sweep(marks, [0.45, 0.65, 0.95])
 
-    # At 0.45 four questions are in: two answered rightly, one from the wrong documents, and
-    # one the base has nothing about; one answerable question is left out.
+    # При 0.45 внутрь попадают четыре вопроса: два отвечены верно, один по неверным
+    # документам, один о том, о чём в базе нет ничего. Один ответимый вопрос остаётся вне.
     assert (low.accepted, low.right, low.wrong, low.missed) == (4, 2, 2, 2)
     assert (low.precision, low.recall, low.f1) == (0.5, 0.5, 0.5)
-    # At 0.65 the out-of-base question is out, and so is the one found by the wrong documents.
+    # При 0.65 вопрос не из базы выбывает, и вместе с ним вопрос, найденный по неверным документам.
     assert (middle.accepted, middle.right, middle.wrong, middle.missed) == (2, 2, 0, 2)
     assert (middle.precision, middle.recall, middle.f1) == (1.0, 0.5, 2 / 3)
-    # At 0.95 nothing is answered: precision is not 100 % on nothing.
+    # При 0.95 не отвечается ничего: точность не 100 %, когда нет ответов.
     assert (high.accepted, high.right, high.missed) == (0, 0, 4)
     assert (high.precision, high.recall, high.f1) == (0.0, 0.0, 0.0)
     assert sweep([], [0.5]) == [Row(0.5, 0, 0, 0, 0)]
 
 
 def test_the_choice_is_the_middle_of_the_best_stretch() -> None:
-    # The highest out-of-base question is at 0.57; the answerable ones from 0.50 up.
+    # Самый высокий вопрос не из базы — на 0.57; ответимые — от 0.50 и выше.
     marks = [mark(0.90), mark(0.70), mark(0.61), mark(0.50), mark(0.57, "off")]
     rows = sweep(marks, thresholds(0.30, 0.70, 0.01))
 
@@ -62,7 +62,7 @@ def test_the_choice_is_the_middle_of_the_best_stretch() -> None:
         (0.4, 4, 1, 0),
         (0.41, 4, 1, 0),
     ]
-    # From 0.58 to 0.61 nothing is answered wrongly, and only one answerable question is lost.
+    # От 0.58 до 0.61 неверных ответов нет, и теряется лишь один ответимый вопрос.
     stretch = best_stretch(rows)
     assert [row.threshold for row in stretch] == [0.58, 0.59, 0.6, 0.61]
     chosen = choose(rows)
@@ -71,11 +71,12 @@ def test_the_choice_is_the_middle_of_the_best_stretch() -> None:
 
 
 def test_a_wrong_answer_costs_more_than_a_needless_hand_over() -> None:
-    # Four answers with one wrong against three with one handed over.
+    # Четыре ответа с одним неверным против трёх с одной передачей оператору.
     four_with_one_wrong = Row(0.1, 5, 4, 1, 0)
     three_with_one_handed_over = Row(0.2, 3, 3, 0, 1)
 
-    # F1 prefers the first; the price — three hand-overs to a wrong answer — the second.
+    # F1 предпочитает первое; если считать цену — три передачи
+    # оператору против одного неверного ответа, — лучше второе.
     assert four_with_one_wrong.f1 > three_with_one_handed_over.f1
     assert (four_with_one_wrong.price, three_with_one_handed_over.price) == (3.0, 1.0)
     assert choose([four_with_one_wrong, three_with_one_handed_over]) is three_with_one_handed_over
@@ -96,7 +97,7 @@ def test_where_the_lowest_price_comes_in_two_stretches_the_wider_one_is_chosen()
 
     assert best_stretch(rows) == rows[5:]
     assert choose(rows) == rows[6]
-    # Given out of order, they are read by their threshold all the same.
+    # Данные не по порядку, они всё равно читаются по своему порогу.
     assert choose(list(reversed(rows))) == rows[6]
 
 

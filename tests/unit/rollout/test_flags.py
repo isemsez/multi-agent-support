@@ -1,4 +1,4 @@
-"""The values a flag may hold, and when a raised share of the traffic starts being counted."""
+"""Значения, которые может держать флаг, и когда поднятая доля трафика начинает считаться."""
 
 from __future__ import annotations
 
@@ -78,7 +78,8 @@ def test_a_value_the_flag_cannot_hold_is_refused_and_says_which(
 
 
 def test_what_is_not_sent_keeps_its_value_and_null_unpins_a_prompt() -> None:
-    """Naming another variant without sending its share must not park it at zero percent."""
+    """Если назвать другой вариант, не послав его
+    долю, он не должен запереться на нуле процентов."""
     current = Flags(
         Candidate(variant="candidate-2", traffic_pct=40, raised_at=START),
         Shadow(enabled=True),

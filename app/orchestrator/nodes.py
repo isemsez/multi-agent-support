@@ -1,10 +1,11 @@
-"""Nodes of the graph. Each returns what it changes; side effects go through the runtime only.
+"""Узлы графа. Каждый возвращает то, что меняет; побочные эффекты идут только через runtime.
 
-A node that pauses calls `interrupt()` first and emits nothing before it: on resume the node runs
-again from the start, so anything done before the interrupt would be done twice.
+Узел, который приостанавливается, сначала вызывает `interrupt()` и до этого
+ничего не отправляет. При возобновлении узел выполняется заново с самого
+начала, поэтому всё, что сделано до interrupt, было бы сделано дважды.
 
-A node either returns its updates, and the edges of the graph choose what comes next, or returns
-a `Command` with the next node, and has no edges of its own.
+Узел либо возвращает свои изменения, и рёбра графа выбирают, что дальше,
+либо возвращает `Command` со следующим узлом — и не имеет собственных рёбер.
 """
 
 from __future__ import annotations
@@ -61,12 +62,12 @@ from app.state.repositories import ticket_number
 
 log = structlog.get_logger(__name__)
 
-#: A node reads the state as a plain dictionary; the sections are the models stored in it.
+#: Узел читает состояние как обычный словарь; разделы — модели, сохранённые в нём.
 State = dict[str, Any]
 
 Writer = Callable[[dict[str, Any]], None]
 TERMINAL_STATUSES = frozenset({"done", "escalated", "cancelled"})
-#: A turn that ends while the scenario is here has finished the scenario.
+#: Если ход завершается, пока сценарий находится здесь, значит, сценарий доведён до конца.
 IN_PROGRESS_STATUSES = frozenset(
     {"classifying", "retrieving", "generating", "checking", "executing"}
 )
@@ -75,7 +76,7 @@ REQUIRED_SLOTS: dict[str, tuple[str, ...]] = {
     "cancel": ("order_id",),
     "refund": ("order_id", "reason"),
 }
-#: Where a retry of a failed read goes.
+#: Куда уходит повтор неудавшегося чтения.
 FAILURE_ROUTE = {
     "get_order": "get_order",
     "check_eligibility": "check_eligibility",
@@ -99,7 +100,7 @@ RECOMMENDATION: dict[str, str] = {
 
 
 class ConfirmationReply(BaseModel):
-    #: Decided by the rules before the graph resumed; `None` leaves the reading to the node.
+    #: Решено правилами до возобновления графа; `None` оставляет чтение узлу.
     decision: Literal["confirm", "decline", "escalate"] | None = None
     text: str = ""
 
@@ -130,10 +131,11 @@ def _ms(started: float) -> int:
 def step(
     name: str, *, announced: bool = True
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-    """Wrap a node: a span for the trace and, unless the node pauses, its two stream events.
+    """Обёртка над узлом: спан для трейса и, если узел
+    не приостанавливается, два его события в потоке.
 
-    The span is named as the graph knows the node, which is the name of the method; `name` is
-    the label the stream and the log show, shorter and the same for nodes that do one thing.
+    Спан назван так, как граф знает узел, — именем метода. `name` — подпись, которую
+    показывают поток и лог; она короче и одинакова у узлов, которые делают одно и то же.
     """
 
     def decorate(node: Callable[..., Any]) -> Callable[..., Any]:
@@ -159,7 +161,7 @@ def step(
     return decorate
 
 
-#: What a node put in the state, by section: what it decided, never a text for the customer.
+#: Что узел положил в состояние, по разделам: что он решил, и никогда — текст для клиента.
 DECIDED: dict[str, tuple[str, ...]] = {
     "router": ("intent", "confidence", "source", "wants_human"),
     "scenario": ("intent", "status"),
@@ -176,8 +178,8 @@ DECIDED: dict[str, tuple[str, ...]] = {
 
 
 def _describe(span: Span | None, updates: Any) -> None:
-    """On the span of a node that has run: what it decided."""
-    # A `Command` may only name the next node: then it changed nothing there is to say.
+    """На спане выполнившегося узла: что он решил."""
+    # `Command` может только назвать следующий узел: тогда он ничего не изменил, и сказать нечего.
     decided = cast(
         dict[str, Any], (updates.update or {}) if isinstance(updates, Command) else updates
     )
@@ -206,13 +208,13 @@ def _chunk(ref: ChunkRef) -> RetrievedChunk:
 
 
 def ready(state: State) -> bool:
-    """A message for the customer is waiting in the state."""
+    """В состоянии ждёт сообщение для клиента."""
     result = state.get("result")
     return result is not None and bool(result.text)
 
 
 def answering(state: State) -> bool:
-    """The text answers the question about a missing slot of the scenario that asked it."""
+    """Текст отвечает на вопрос, который сценарий задал о своём недостающем слоте."""
     scenario = state["scenario"]
     return (
         scenario.status == "slot_filling"
@@ -235,7 +237,7 @@ def _declined(
 
 
 def escalation_summary(state: State) -> dict[str, Any]:
-    """For the operator: what was asked, what was done, what is known, what to do next."""
+    """Для оператора: что запрошено, что сделано, что известно, что делать дальше."""
     scenario, slots, turn = state["scenario"], state["slots"], state["turn"]
     order, failure = state.get("order"), state.get("failure")
     reason = state["escalation"].reason
@@ -281,9 +283,9 @@ def _citations(text: str, chunks: list[RetrievedChunk]) -> list[Citation]:
 def _check_knowledge(
     answer: str, question: str, chunks: list[RetrievedChunk], *, cited: bool = True
 ) -> QaReport:
-    """Level 1, without a model: shape, citations, language, card numbers.
+    """Уровень 1, без модели: форма, цитаты, язык, номера карт.
 
-    With `cited` off — the closed book — no source is demanded: there is none to cite.
+    С выключенным `cited` — закрытая книга — источник не требуется: цитировать нечего.
     """
     numbers = [int(number) for number in CITATION.findall(answer)]
     checks = [
@@ -308,14 +310,15 @@ class Nodes:
     def __init__(self, runtime: Runtime) -> None:
         self.rt = runtime
 
-    # --- Start and routing ---
+    # --- Старт и маршрутизация ---
 
     @step("intake")
     async def intake(self, state: State) -> Any:
         turn: Turn = state["turn"]
         session = state["session"]
         if turn.injection:
-            # Logged without the text: the attempt is a fact to keep, the message is not.
+            # Пишется в лог без текста: сама попытка — факт,
+            # который стоит сохранить, сообщение — нет.
             await self.rt.store.audit(
                 "injection_attempt",
                 conversation_id=UUID(session.conversation_id),
@@ -324,7 +327,7 @@ class Nodes:
             )
             log.warning("injection.detected", rules=list(turn.injection))
         updates: dict[str, Any] = {
-            # The dialogue remembers the redacted text; personal data is kept out of storage.
+            # Диалог запоминает уже очищенный текст; персональные данные в хранилище не попадают.
             "messages": [HistoryMessage(role="user", content=turn.redacted_text)],
             "result": TurnResult(),
             "qa": QaReport(),
@@ -333,7 +336,7 @@ class Nodes:
             "escalation": Escalation(reason="USER_REQUESTED"),
         }
         if has_card_number(turn.text):
-            # Card numbers stop here: none of them enters the state or a log.
+            # Номера карт останавливаются здесь: ни один не попадает ни в состояние, ни в лог.
             updates["result"] = TurnResult(
                 outcome="blocked", text=texts.CARD_WARNING, kind="fallback"
             )
@@ -353,18 +356,18 @@ class Nodes:
 
     @step("retrieval")
     async def refetch(self, state: State) -> Any:
-        """Asked for by the customer after the first search failed."""
+        """Запрошено клиентом после того, как первый поиск не дал результата."""
         return {"retrieval": await self._retrieve(state)}
 
     async def _retrieve(self, state: State) -> Retrieval:
         turn, release = state["turn"], state["release"]
-        # A repeat looks for the question the scenario started with, not for the latest message.
+        # Повтор ищет вопрос, с которого сценарий начался, а не последнее сообщение.
         query = state["retrieval"].query or turn.text
         retrieval = Retrieval(
             query=query, mode=release.rag_mode, min_relevance=release.min_relevance
         )
         if release.rag_mode == CLOSED_BOOK:
-            # Closed book: neither the embeddings nor the index are asked.
+            # Закрытая книга: не спрашиваются ни эмбеддинги, ни индекс.
             return retrieval
         config = RetrievalConfig(
             mode=cast(Literal["hybrid", "vector"], release.rag_mode),
@@ -374,7 +377,7 @@ class Nodes:
             async with self.rt.db.session() as session:
                 found = await Retriever(self.rt.embedder, config).search(session, query)
         except EmbeddingError:
-            # Without embeddings there is nothing to answer from; the customer decides what to do.
+            # Без эмбеддингов нет, из чего писать ответ; клиент решает, что делать.
             return retrieval.model_copy(update={"failed": True})
         return retrieval.model_copy(
             update={
@@ -389,10 +392,10 @@ class Nodes:
         if router.wants_human:
             return {"escalation": Escalation(reason="USER_REQUESTED")}
         if answering(state):
-            # The customer is answering the question about the missing slot.
+            # Клиент отвечает на вопрос о недостающем слоте.
             return {}
         return {
-            # A new request: the sections of the previous one start over.
+            # Новый запрос: разделы предыдущего начинаются заново.
             "scenario": Scenario(
                 intent=router.intent, status="classifying", started_turn=turn.number
             ),
@@ -403,7 +406,7 @@ class Nodes:
             "confirmation": Confirmation(),
         }
 
-    # --- Slots and reads ---
+    # --- Слоты и запросы на чтение ---
 
     @step("slots")
     async def fill_slots(self, state: State) -> Any:
@@ -413,7 +416,7 @@ class Nodes:
             scenario.intent or "other",
             slots,
             state["messages"],
-            # The scenario stopped to ask for something: the text is the answer to that.
+            # Сценарий остановился, чтобы о чём-то спросить: текст и есть ответ на этот вопрос.
             answering=scenario.status == "slot_filling",
         )
         required = REQUIRED_SLOTS.get(scenario.intent or "", ())
@@ -483,7 +486,7 @@ class Nodes:
             "eligibility": eligibility,
             "tool_results": results,
             "failure": None,
-            # The whole paid sum by default, never above the ceiling of the service.
+            # По умолчанию вся оплаченная сумма, но никогда не выше потолка сервиса.
             "slots": slots.model_copy(
                 update={
                     "amount": min(asked, eligibility.max_amount),
@@ -531,11 +534,11 @@ class Nodes:
             "scenario": scenario.model_copy(update={"status": "awaiting_confirmation"}),
         }
 
-    # --- Confirmation ---
+    # --- Подтверждение ---
 
     @step("request_confirmation", announced=False)
     async def request_confirmation(self, state: State) -> Any:
-        """Interrupt. The question is the payload; the API layer shows it once."""
+        """Interrupt. Вопрос — полезная нагрузка; слой API показывает его один раз."""
         pending = state["pending_action"]
         reply = ConfirmationReply.model_validate(
             interrupt(
@@ -554,7 +557,7 @@ class Nodes:
 
     @step("ask_again", announced=False)
     async def ask_again(self, state: State) -> Any:
-        """Interrupt. Asked once more when the answer could not be read."""
+        """Interrupt. Спрашивают ещё раз, когда ответ не удалось прочитать."""
         pending, confirmation = state["pending_action"], state["confirmation"]
         reply = ConfirmationReply.model_validate(
             interrupt(
@@ -603,7 +606,7 @@ class Nodes:
                 "confirmation": Confirmation(decision="escalate", source=source),
             }
         if decision == "modify":
-            # The new text goes through the slots again: what it names replaces the old value.
+            # Новый текст снова проходит через слоты: названное в нём заменяет старое значение.
             return {
                 "pending_action": None,
                 "confirmation": Confirmation(),
@@ -611,15 +614,15 @@ class Nodes:
             }
         rounds = confirmation.rounds + 1
         if rounds >= MAX_UNCLEAR_ANSWERS:
-            # Two unreadable answers end the action: nothing runs without a clear yes.
+            # Два нечитаемых ответа завершают действие: без ясного «да» ничего не выполняется.
             return _declined(scenario, "rules", rounds)
         return {"confirmation": Confirmation(decision=None, source="rules", rounds=rounds)}
 
-    # --- Operator approval ---
+    # --- Одобрение оператора ---
 
     @step("approval")
     async def prepare_approval(self, state: State) -> Any:
-        """Runs before the pause: the approval row exists exactly once."""
+        """Выполняется до паузы: строка одобрения существует ровно один раз."""
         pending, session, scenario = state["pending_action"], state["session"], state["scenario"]
         conversation_id = UUID(session.conversation_id)
         approval = await self.rt.store.create_approval(
@@ -648,7 +651,7 @@ class Nodes:
 
     @step("human_approval", announced=False)
     async def human_approval(self, state: State) -> Any:
-        """Interrupt. The operator decides; the customer's messages are passed on as comments."""
+        """Interrupt. Решает оператор; сообщения клиента передаются как комментарии."""
         approval, pending = state["approval"], state["pending_action"]
         reply = ApprovalReply.model_validate(
             interrupt(
@@ -695,7 +698,7 @@ class Nodes:
 
     @step("approval_withdrawn", announced=False)
     async def approval_withdrawn(self, state: State) -> Any:
-        """The action will not run: the customer withdrew, or the time for approval ran out."""
+        """Действие не выполнится: клиент отозвал его или время на одобрение истекло."""
         approval, scenario = state["approval"], state["scenario"]
         expired = approval.note == "expired"
         if approval.approval_id:
@@ -736,11 +739,12 @@ class Nodes:
             "scenario": scenario.model_copy(update={"status": "cancelled"}),
         }
 
-    # --- Execution ---
+    # --- Выполнение ---
 
     @step("action")
     async def execute_action(self, state: State) -> Any:
-        """The only place an irreversible tool runs, right after the checks of invariant I1."""
+        """Единственное место, где выполняется необратимый
+        инструмент, — сразу после проверок инварианта I1."""
         pending, session = state["pending_action"], state["session"]
         confirmation, approval, release = state["confirmation"], state["approval"], state["release"]
         scenario = state["scenario"]
@@ -787,7 +791,7 @@ class Nodes:
         outcome = await self._tool(pending.action, lambda: self._run(pending, session.user_id))
         results = [outcome.record]
         if outcome.error is not None and outcome.error.transient:
-            # The same key again: it replays the stored answer if the first attempt landed.
+            # Тот же ключ снова: если первая попытка дошла до сервиса, вернётся сохранённый ответ.
             outcome = await self._tool(pending.action, lambda: self._run(pending, session.user_id))
             results.append(outcome.record)
         error = outcome.error
@@ -864,7 +868,7 @@ class Nodes:
             pending.order_id, customer_id=customer_id, idempotency_key=pending.idempotency_key
         )
 
-    # --- Knowledge answers ---
+    # --- Ответы из базы знаний ---
 
     @step("relevance")
     async def relevance_gate(self, state: State) -> Any:
@@ -879,7 +883,7 @@ class Nodes:
                 "scenario": scenario.model_copy(update={"status": "waiting_after_failure"}),
             }
         if retrieval.below_threshold:
-            # The search itself worked this time: whatever failed before is over.
+            # В этот раз сам поиск сработал: прежний сбой остался позади.
             return {"escalation": Escalation(reason="NO_RELEVANT_POLICY"), "failure": None}
         return {"scenario": scenario.model_copy(update={"status": "generating"}), "failure": None}
 
@@ -897,12 +901,12 @@ class Nodes:
         try:
             text = await self._compose(state, emit=emit)
         except LlmError:
-            # The model is away: nothing can be written from the knowledge base. A person takes it.
+            # Модель недоступна: из базы знаний ничего не написать — дальше отвечает человек.
             return {"escalation": Escalation(reason="TOOL_FAILURE")}
         return {"draft": Draft(text=text, streamed=emit is not None)}
 
     async def _compose(self, state: State, *, emit: Callable[[str], None] | None) -> str:
-        """The answer to the question the scenario asks, written by the knowledge agent."""
+        """Ответ на вопрос, который задаёт сценарий, — его пишет агент знаний."""
         retrieval, release = state["retrieval"], state["release"]
         return await self.rt.agents(release).knowledge.compose(
             retrieval.query,
@@ -913,7 +917,8 @@ class Nodes:
 
     @step("qa")
     async def qa_gate(self, state: State) -> Any:
-        """Before any answer leaves: deterministic checks always, the judge for knowledge."""
+        """Перед тем как любой ответ уйдёт к клиенту:
+        детерминированные проверки всегда, судья — для знаний."""
         draft, scenario = state["draft"], state["scenario"]
         retrieval = state["retrieval"]
         if scenario.intent != "faq":
@@ -928,14 +933,15 @@ class Nodes:
             draft.text, retrieval.query, retrieval.chunks, cited=not closed_book
         )
         if report.passed and not closed_book:
-            # Closed book, there is no base to hold the answer against, and so no judge.
+            # Закрытая книга: базы, с которой можно сверить ответ, нет, поэтому нет и судьи.
             verdict = await self.rt.agents(state["release"]).knowledge.judge(
                 retrieval.query, draft.text, retrieval.chunks
             )
             report.groundedness = verdict.verdict
             report.passed = verdict.verdict != "unsupported"
         if not report.passed and draft.attempt == 1:
-            # One regeneration, never streamed: a flawed text must not be shown twice.
+            # Одна повторная генерация, никогда не через поток:
+            # испорченный текст нельзя показывать дважды.
             try:
                 text = await self._compose(state, emit=None)
             except LlmError:
@@ -956,7 +962,7 @@ class Nodes:
             "scenario": scenario.model_copy(update={"status": "done"}),
         }
 
-    # --- Unclear requests and failures ---
+    # --- Неясные запросы и сбои ---
 
     @step("clarify")
     async def clarify(self, state: State) -> Any:
@@ -975,7 +981,8 @@ class Nodes:
 
     @step("handle_tool_failure", announced=False)
     async def handle_tool_failure(self, state: State) -> Any:
-        """Interrupt. A read-only tool failed; the customer chooses what happens next."""
+        """Interrupt. Не удался вызов инструмента только
+        для чтения; клиент выбирает, что делать дальше."""
         failure = state["failure"]
         question = (
             f"{CUSTOMER_WORDS[failure.error_code]} Повторить попытку, передать обращение "
@@ -1018,7 +1025,7 @@ class Nodes:
             },
         )
 
-    # --- Endings ---
+    # --- Завершения ---
 
     @step("escalation")
     async def escalate(self, state: State) -> Any:
@@ -1055,7 +1062,7 @@ class Nodes:
     @step("finish")
     async def finish(self, state: State) -> Any:
         result, scenario = state["result"], state["scenario"]
-        # A question keeps the scenario waiting; only a finished turn closes it.
+        # Вопрос держит сценарий в ожидании; закрывает его только завершённый ход.
         status = "done" if scenario.status in IN_PROGRESS_STATUSES else scenario.status
         self._writer()(
             {
@@ -1068,7 +1075,7 @@ class Nodes:
         )
         return {"scenario": scenario.model_copy(update={"status": status})}
 
-    # --- Helpers ---
+    # --- Вспомогательные функции ---
 
     def _writer(self) -> Writer:
         return get_stream_writer()
@@ -1084,13 +1091,13 @@ class Nodes:
     async def _tool[T](
         self, name: str, call: Callable[..., Awaitable[T]], /, *args: Any, **kwargs: Any
     ) -> ToolOutcome[T]:
-        """A tool call: announced to the stream and remembered for the turn statistics.
+        """Вызов инструмента: объявляется в потоке и запоминается для статистики хода.
 
-        A service that answers "no" refused the request: on the trace that is not a failure.
-        A call that did not work leaves its span as an error.
+        Сервис, ответивший «нет», отказал в запросе: на трейсе это не
+        сбой. Вызов, который не сработал, оставляет свой спан с ошибкой.
 
-        A read is called with its arguments by name here: what the service answered is kept
-        with them, for a replay of the turn.
+        Чтение вызывается здесь по имени, вместе со своими аргументами: ответ
+        сервиса сохраняется вместе с ними — для повторного прогона хода.
         """
         writer = get_stream_writer()
         started = perf_counter()
@@ -1101,7 +1108,7 @@ class Nodes:
                 try:
                     value = await call(*args, **kwargs)
                 except ToolError as error:
-                    # On the span before it ends: nothing can be added to it afterwards.
+                    # На спан, пока тот не закончился: после этого в него ничего не добавить.
                     mark(span, {"tool.error_code": error.code})
                     if error.failed:
                         raise
@@ -1145,7 +1152,7 @@ class Nodes:
             return {
                 "tool_results": results,
                 "failure": Failure(
-                    # The name the graph knows the call by: it is where a repeat goes.
+                    # Имя, под которым граф знает вызов: по нему уходит повтор.
                     tool=outcome.record.tool,
                     error_code=error.code,
                     detail=error.detail,
@@ -1154,7 +1161,7 @@ class Nodes:
                 "scenario": scenario.model_copy(update={"status": "waiting_after_failure"}),
             }
         if error.code in ("ORDER_NOT_FOUND", "INVALID_INPUT"):
-            # The order is unknown or malformed: ask for the number again.
+            # Заказ неизвестен или задан неверно: спросить номер ещё раз.
             return {
                 "tool_results": results,
                 "failure": None,

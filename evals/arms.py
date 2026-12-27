@@ -1,8 +1,8 @@
-"""The arms of an experiment: what each one changes, and the hypothesis it is there to answer.
+"""Руки эксперимента: что меняет каждая рука и ради какой гипотезы она существует.
 
-An arm is a release: the same graph, the same services, with one thing moved. The baselines —
-`stable` and `candidate` — are the variants of `config/variants.yaml` as they are defined there;
-every other arm is `stable` with one difference, which is what makes a comparison mean anything.
+Рука — это релиз: тот же граф и те же сервисы, но с одним изменением. Базовые руки — `stable`
+и `candidate` — это варианты из `config/variants.yaml` в том виде, как они определены там.
+Каждая прочая рука — это `stable` с одним отличием, и именно это придаёт сравнению смысл.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from app.llm.types import ModelRole
 from app.orchestrator.state import CLOSED_BOOK, Release
 from app.rollout.variants import Variants
 
-#: The order the hypotheses come in, as the brief numbers them.
+#: Порядок гипотез: H1, H2, H3.
 HYPOTHESES: dict[str, str] = {
     "H1": "RAG against no RAG: grounding and hallucinations against latency",
     "H2": "The small model for the router against the large: cost against intent accuracy",
@@ -27,13 +27,13 @@ HYPOTHESES: dict[str, str] = {
 class Arm:
     name: str
     release: Release
-    #: The hypothesis the arm answers; `None` for a baseline.
+    #: Гипотеза, на которую отвечает рука; `None` для базовой.
     hypothesis: str | None
     what: str
 
 
 def arms(settings: Settings) -> dict[str, Arm]:
-    """Every arm there is, by name."""
+    """Все руки, какие есть, по имени."""
     variants = Variants.load()
     stable = variants.release("stable")
     candidate = variants.release("candidate")
@@ -70,7 +70,7 @@ def arms(settings: Settings) -> dict[str, Arm]:
             "vector", "H3", "vectors only, without the full-text search", rag_mode="vector"
         ),
     }
-    # The local model takes part only where one is named.
+    # Локальная модель участвует только там, где она указана.
     if settings.local_small_model:
         built["router-local"] = moved(
             "router-local", "H2", "the local model classifies", models={"router": "local"}
@@ -79,7 +79,7 @@ def arms(settings: Settings) -> dict[str, Arm]:
 
 
 def arms_of(hypothesis: str, settings: Settings) -> list[Arm]:
-    """The arms that answer one hypothesis: its own, and `stable` to compare them with."""
+    """Руки, которые отвечают на одну гипотезу: её собственные и `stable` для сравнения с ними."""
     every = arms(settings)
     return [
         every["stable"],

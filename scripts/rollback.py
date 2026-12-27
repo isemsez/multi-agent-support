@@ -1,6 +1,6 @@
-"""Take a release back: `make rollback target=prompts|index|variant to=<value>`.
+"""Вернуть релиз назад: `make rollback target=prompts|index|variant to=<value>`.
 
-Works against the database whether the application runs or not.
+Работает с базой данных независимо от того, запущено приложение или нет.
 
   target=prompts  to=<version>    every prompt runs at that version again
   target=index    to=<version>    every document of the knowledge base that has that version
@@ -9,7 +9,7 @@ Works against the database whether the application runs or not.
   target=variant  to=stable       the candidate is out of service; its dialogues run stable
                                   from their next turn
 
-`by=<name>` and `reason=<text>` go into the journal with it.
+`by=<name>` и `reason=<text>` идут в журнал вместе с ним.
 """
 
 from __future__ import annotations
@@ -39,10 +39,10 @@ REFUSED = (FlagError, IndexVersionError, VariantsError)
 
 
 async def take_back(args: argparse.Namespace) -> Rolled:
-    """Build what a running process has, for the checks it makes, and take the release back."""
+    """Собрать то, что есть у работающего процесса, ради его проверок, и вернуть релиз назад."""
     settings = get_settings()
     db = Database.connect(settings.database_url, pool_size=1)
-    # With Redis, a running application hears of the change at once; without, in seconds.
+    # С Redis работающее приложение узнаёт об изменении сразу; без него — через секунды.
     redis = create_redis(settings.redis_url) if settings.redis_url else None
     embedder = embedder_for(settings, redis)
     llm = OpenAiCompatibleLlm(settings)
@@ -51,8 +51,8 @@ async def take_back(args: argparse.Namespace) -> Rolled:
         releases = Releases(
             Variants.load(),
             ReleaseFlags(db, FlagCache(redis) if redis is not None else None),
-            # Nothing is called: the runtime is there so that what is written is checked to
-            # be able to run a turn, as the application would check it.
+            # Ничего не вызывается: среда исполнения нужна, чтобы проверить, что
+            # написанное способно провести ход, — как проверило бы приложение.
             Runtime(
                 settings=settings,
                 llm=llm,
@@ -80,7 +80,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--by", default="rollback", help="who asks for it; goes into the journal")
     parser.add_argument("--reason", default="", help="why; goes into the journal")
     args = parser.parse_args(argv)
-    # The answer is what the script prints; a log line means that something went wrong.
+    # Ответ — то, что печатает скрипт; строка в логе означает, что что-то пошло не так.
     configure_logging("ERROR")
     try:
         rolled = run_async(take_back(args))

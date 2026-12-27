@@ -1,4 +1,4 @@
-"""The mock services count their requests and the faults injected into them, for Prometheus."""
+"""Mock-сервисы считают свои запросы и включённые в них сбои — для Prometheus."""
 
 from __future__ import annotations
 
@@ -35,8 +35,8 @@ async def test_a_service_counts_its_requests_and_the_faults_injected_into_them(
     assert (
         'mock_requests_total{method="POST",route="/chaos",service="orders-service",status="200"}'
     ) in body
-    # The label is the route: an order id does not make a series of its own.
+    # Метка — это маршрут: идентификатор заказа не создаёт отдельной серии.
     assert "ORD-1001" not in body
-    # Probes and the scraping itself are not counted: they would count the monitoring.
+    # Пробы и само считывание не считаются: иначе считался бы мониторинг.
     assert "healthz" not in body
     assert 'route="/metrics"' not in body

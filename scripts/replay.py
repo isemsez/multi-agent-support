@@ -1,31 +1,32 @@
-"""Sends dialogues to the running application one at a time, as customers would.
+"""Отправляет диалоги работающему приложению по одному, как сделали бы клиенты.
 
     uv run python scripts/replay.py                               # the golden set, every case
     uv run python scripts/replay.py --family refund --limit 10
     uv run python scripts/replay.py --from evals/out/traffic.jsonl # made by generate_traffic.py
     uv run python scripts/generate_traffic.py --count 20 --out - > traffic.jsonl
     uv run python scripts/replay.py --from traffic.jsonl
-A dialogue goes through the real API: a conversation is created, its turns are sent, each answer
-is read as a stream to its end. Before the next dialogue starts, the shadow run of the turn is
-waited for, so that the replays of one dialogue never lie over the turns of another — and the
-canary and the worker see what a customer would leave behind.
+Диалог проходит через настоящий API: сначала он создаётся, потом отправляются его ходы, и
+    каждый ответ читается потоком до конца. Перед началом следующего диалога скрипт ждёт,
+    когда закончится прогон тени за ход. Тогда повторные прогоны одного диалога никогда
+    не ложатся на ходы другого, и canary с воркером видят то, что оставил бы клиент.
 
-A case of the golden set says its lines and stops when they are out. A generated dialogue
-answers what the bot asks: the order, the reason of a refund, a yes or a no to the confirmation.
+Кейс golden set произносит свои реплики и останавливается, когда они
+    кончились. Сгенерированный диалог отвечает на то, о чём спрашивает
+    бот: заказ, причину возврата, «да» или «нет» на подтверждение.
 
-The application answers with whatever model it has: without a key, by its keyword rules. The
-limits of the service hold here as for any customer: when the limit of the minute answers before
-anything has run, the script waits and sends the same again. The other refusals — the turn limit,
-the budget, the spend pause — end the replays: waiting will not help.
+Приложение отвечает той моделью, какая есть: без ключа — по правилам по ключевым словам.
+    Лимиты сервиса действуют здесь, как для любого клиента. Если лимит минуты отвечает
+    до того, как что-то выполнилось, скрипт ждёт и шлёт то же снова. Остальные отказы
+    — лимит ходов, бюджет, пауза расходов — заканчивают повторы: ожидание не поможет.
 
-Every dialogue is a new conversation, and the application takes 10 of those and 60 turns a minute
-from one address. Without a model a turn takes some 100 ms, so a long replay is mostly this
-waiting. To send many dialogues at once, raise the limits where the application runs:
+Каждый диалог — новый для приложения: оно принимает 10 таких и 60 ходов в минуту с одного
+    адреса. Без модели ход занимает около 100 мс, поэтому долгий повтор — это в основном
+    ожидание. Чтобы слать много диалогов сразу, поднимите лимиты там, где работает приложение:
 
     LIMITS__CONVERSATIONS_PER_MINUTE_PER_IP=1000 LIMITS__TURNS_PER_MINUTE_PER_IP=10000 make dev
 
-The shadow is read when it is switched on in the admin console; without that, or without the
-admin token in the environment, the replays go without its figures and say so.
+Тень читается, когда она включена в интерфейсе оператора; без этого или без
+    токена admin в окружении повторные прогоны идут без её цифр и говорят об этом.
 """
 
 from __future__ import annotations
@@ -49,21 +50,23 @@ from app.observability.logging import configure_logging
 from app.runtime import run_async
 from evals.cases import load_golden_set
 
-#: A dialogue is over when a turn ends like this.
+#: Диалог окончен, когда ход заканчивается так.
 CLOSED = frozenset({"answered", "action_created", "declined", "escalated", "blocked"})
 ORDER = re.compile(r"ORD-\d{4}", re.IGNORECASE)
-#: What the bot offers at a failure, by the labels of its buttons, and what a customer clicks.
+#: Что бот предлагает при сбое — по надписям своих кнопок, — и что нажимает клиент.
 RETRY, ESCALATE = "Повторить", "Оператор"
 TURN_TIMEOUT = httpx2.Timeout(180.0, connect=5.0)
-#: The limits are counted by the minute; a wait shorter than that, repeated past one, is enough.
+#: Лимиты считают по минутам; хватит подождать меньше
+#: минуты — так, чтобы ожидание перешло через её границу.
 AFTER_REFUSAL = 5.0
 ATTEMPTS = 14
-#: The refusals that pass when the minute is over. Nothing has run, so the same may be sent again.
+#: Отказы, которые проходят, когда минута кончилась. Ничего
+#: не выполнилось, поэтому то же можно послать снова.
 MINUTE = frozenset({"too_many_conversations", "too_many_messages", "too_many_requests"})
 
 
 class Stopped(Exception):
-    """The replays stop here: the application, or the plan, will not go on."""
+    """Здесь повторы останавливаются: приложение или план не пойдут дальше."""
 
 
 @dataclass
@@ -75,7 +78,7 @@ class Turn:
     waiting: str | None = None
     latency_ms: int | None = None
     cost_usd: float = 0.0
-    #: What the worker made of the turn, when the shadow is on: its result and where it differs.
+    #: Что воркер сделал с ходом, когда тень включена: его результат и где он расходится.
     shadow: dict[str, Any] | None = None
 
 
@@ -85,7 +88,7 @@ class Replay:
     customer: str
     conversation: str
     variant: str
-    #: `closed` — a turn ended the dialogue; otherwise why the customer stopped talking.
+    #: `closed` — ход закончил диалог; иначе — почему клиент перестал говорить.
     stopped: str = ""
     turns: list[Turn] = field(default_factory=list)
 
@@ -96,11 +99,11 @@ class Replay:
 
 @dataclass
 class Customer:
-    """The customer of one dialogue: what they say first, and to what the bot asks.
+    """Клиент одного диалога: что говорит сначала и что отвечает боту.
 
-    The lines of the plan are said in turn, whatever the bot asked for: a case of the golden set
-    was written as a whole. Once they are out, a generated dialogue answers from its `answers` —
-    and a case falls silent, for it was written to be answered in just so many turns.
+    Реплики плана произносятся по очереди, чего бы ни спросил бот: кейс golden
+    set написан целиком. Когда реплики кончились, сгенерированный диалог отвечает
+    из своих `answers` — а кейс замолкает: он написан под ровно столько ответов.
     """
 
     opening: str
@@ -108,7 +111,7 @@ class Customer:
     answers: dict[str, str]
 
     def next(self, waiting: str | None, shown: str, *, refused: int) -> str | None:
-        """The next line; `None` when there is nothing left to say."""
+        """Следующая реплика; `None`, когда сказать больше нечего."""
         if self.lines:
             return self.lines.pop(0)
         asked = shown.casefold()
@@ -120,24 +123,25 @@ class Customer:
         if waiting == "confirmation":
             return self.answers.get("confirmation")
         if waiting == "failure_choice":
-            # One more try; then a person.
+            # Ещё один повтор; затем человек.
             return ESCALATE if refused else RETRY
         return None
 
 
 class Shadow:
-    """What the worker made of the turns, read through the admin API."""
+    """Что воркер сделал с ходами, читается через admin API."""
 
     def __init__(self, client: httpx2.AsyncClient, token: str | None, wait_seconds: float) -> None:
         self._client = client
         self._headers = {"X-Admin-Token": token} if token else {}
         self.wait_seconds = wait_seconds
         self.on = False
-        #: Why the shadow is not read, when it is not read.
+        #: Почему тень не читается, если не читается.
         self.why = "no admin token is set" if not token else ""
 
     async def look(self) -> None:
-        """Is the shadow on? What cannot be read counts as off, and the reason is kept."""
+        """Включена ли тень? Что не удалось прочитать,
+        считается выключенным, и причина сохраняется."""
         if not self._headers:
             return
         try:
@@ -150,8 +154,8 @@ class Shadow:
             self.why = "switched off in the settings"
 
     async def wait_for(self, conversation: str, turn: int) -> dict[str, Any] | None:
-        """The replay of one turn, looked for as long as there is time; `None` when the shadow
-        is off. It is looked for once at least, whatever the time given."""
+        """Повторный прогон одного хода, который ищут, пока есть время; `None`, когда тень
+        выключена. Хотя бы один раз его ищут всегда, сколько бы времени ни было отведено."""
         if not self.on:
             return None
         deadline = time.monotonic() + self.wait_seconds
@@ -171,7 +175,7 @@ class Shadow:
 
 
 async def talk(client: httpx2.AsyncClient, plan: dict[str, Any], shadow: Shadow) -> Replay:
-    """One dialogue from its first line to its end."""
+    """Один диалог от первой реплики до конца."""
     customer = Customer(
         str(plan["turns"][0]), [str(line) for line in plan["turns"][1:]], _answers(plan)
     )
@@ -216,7 +220,8 @@ def _answers(plan: dict[str, Any]) -> dict[str, str]:
 async def _ask(
     client: httpx2.AsyncClient, method: str, path: str, body: Any = None
 ) -> dict[str, Any]:
-    """A request answered with JSON. A refusal of the minute is waited out like a turn's."""
+    """Запрос, ответ на который приходит в JSON.
+    Отказ минуты пережидают здесь так же, как у хода."""
     for attempt in range(ATTEMPTS):
         response = await _request(client, method, path, body)
         if await _wait_out(response, attempt):
@@ -241,10 +246,11 @@ async def _request(
 async def _send(
     client: httpx2.AsyncClient, conversation: str, text: str
 ) -> tuple[dict[str, Any], str]:
-    """One message and its answer as a stream: what the turn came to, and the last thing shown.
+    """Одно сообщение и его ответ потоком: чем кончился ход и что было показано последним.
 
-    Only a refusal that came before anything ran is tried again. A stream that breaks on the way
-    is not: the turn may have been taken, and a second copy would be a second turn.
+    Повторяют отправку только при отказе, который пришёл до того,
+    как что-то выполнилось. Оборвавшийся на середине поток — нет:
+    ход могли уже принять, и вторая копия стала бы вторым ходом.
     """
     path = f"/api/conversations/{conversation}/messages"
     for attempt in range(ATTEMPTS):
@@ -261,10 +267,10 @@ async def _send(
 
 
 async def _wait_out(response: httpx2.Response, attempt: int) -> bool:
-    """Is this the refusal of a minute, with a try still left? Then wait, and say so.
+    """Это отказ минуты, и попытки ещё остались? Тогда подождать и сказать об этом.
 
-    Nothing has run on a 429 — the limit is checked before the turn is taken — so the same
-    request may be sent again. The body is read off the stream here, for it is the last read."""
+    На 429 ничего не выполнилось — лимит проверяется до того, как ход принят, — поэтому
+    тот же запрос можно послать снова. Тело читается из потока здесь: это последнее чтение."""
     if response.status_code != 429 or attempt + 1 == ATTEMPTS:
         return False
     await response.aread()
@@ -283,7 +289,7 @@ def _code(response: httpx2.Response) -> str | None:
 
 
 def _why(response: httpx2.Response) -> str:
-    """A refusal in full: the status, the code and what it says; the code is what a script reads."""
+    """Отказ целиком: статус, код и его сообщение; код — то, что читает скрипт."""
     try:
         error = response.json()["error"]
     except (ValueError, KeyError, TypeError):
@@ -292,13 +298,13 @@ def _why(response: httpx2.Response) -> str:
 
 
 async def _read(response: httpx2.Response, text: str) -> tuple[dict[str, Any], str]:
-    """The stream of one turn to its end: what it came to, and the last thing shown."""
+    """Поток одного хода до конца: чем он кончился и что было показано последним."""
     event, data = "message", []
     done: dict[str, Any] = {}
     shown = ""
 
     def take(line: str) -> None:
-        """One line of the stream. An empty line ends the event before it; a comment is air."""
+        """Одна строка потока. Пустая строка заканчивает событие перед ней; комментарий — воздух."""
         nonlocal event, shown
         if line.startswith(":"):
             return
@@ -322,7 +328,7 @@ async def _read(response: httpx2.Response, text: str) -> tuple[dict[str, Any], s
 
     async for line in response.aiter_lines():
         take(line)
-    # A stream may end on the last of its data, without the empty line after it.
+    # Поток может кончиться на последней строке данных, без пустой строки после неё.
     take("")
     if not done:
         raise Stopped(f"the turn ended without a result: {text!r}")
@@ -334,7 +340,7 @@ def _short(error: Exception) -> str:
 
 
 def plans(args: argparse.Namespace) -> list[dict[str, Any]]:
-    """The dialogues to send, as a customer lives them: who, what they say, what they answer."""
+    """Диалоги к отправке, как их проходит клиент: кто, что говорит, что отвечает."""
     if args.source:
         lines = (
             sys.stdin.read()
@@ -358,7 +364,7 @@ def plans(args: argparse.Namespace) -> list[dict[str, Any]]:
 
 
 def _plan(line: str, number: int) -> dict[str, Any]:
-    """One line of a dialogue file, checked for what a dialogue cannot go without."""
+    """Одна строка файла диалогов: проверено то, без чего диалогу не обойтись."""
     try:
         plan = json.loads(line)
     except ValueError as error:
@@ -369,7 +375,7 @@ def _plan(line: str, number: int) -> dict[str, Any]:
 
 
 def line(replay: Replay) -> str:
-    """One dialogue in one line."""
+    """Один диалог в одной строке."""
     last = replay.last
     outcome = last.outcome if last else "—"
     intent = last.intent if last else None
@@ -416,7 +422,8 @@ def summary(replays: Sequence[Replay]) -> str:
 
 
 def write(path: Path, replays: Sequence[Replay]) -> None:
-    """What came of every dialogue so far: a run that stops leaves what it has."""
+    """Что вышло из каждого диалога к этому моменту:
+    остановившийся прогон оставляет то, что уже есть."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         json.dumps([asdict(replay) for replay in replays], ensure_ascii=False, indent=1),

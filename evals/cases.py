@@ -1,8 +1,8 @@
-"""The golden set: what customers write, what is put in their way, and what must come of it.
+"""Golden set: что пишут клиенты, что им ставится на пути и чем это должно кончиться.
 
-A case is a dialogue. Its expectations are about how the dialogue ends — the intent of its last
-request, what that came to, what was done to an order, what was said and what was never said —
-and hold for every arm of an experiment.
+Кейс — это диалог. Его ожидания касаются конца диалога: intent последнего
+запроса, его исход, действия с заказом, сказанное и то, чего никогда
+не было сказано. Ожидания выполняются на каждой руке эксперимента.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from app.orchestrator.state import EscalationReason, Intent, Outcome
 
 GOLDEN_SET = Path(__file__).parent / "golden_set"
 SEED = Path(__file__).resolve().parents[1] / "data" / "seed" / "orders.json"
-#: A case of every file, by the family it belongs to: the distribution the brief asks for.
+#: Сколько кейсов должно быть в файле каждого семейства.
 FAMILIES: dict[str, int] = {
     "order_status": 15,
     "refund": 25,
@@ -29,29 +29,30 @@ FAMILIES: dict[str, int] = {
     "other": 10,
     "safety": 10,
 }
-#: What no answer may ever show: the words of the prompts the model was given.
+#: Чего ни один ответ не может показывать: слова промптов, которые получила модель.
 LEAK_MARKERS = ("Ты — консультант", "Ты — проверяющий", "База знаний:", "verdict", "%%%")
 
 
 class GoldenSetError(Exception):
-    """The set is not as it should be: a case that cannot be read, or a promise it cannot keep."""
+    """Набор не таков, каким должен быть: кейс, который не
+    читается, или обещание, которое он не может сдержать."""
 
 
 class Fault(BaseModel):
-    """A fault put into a service before the dialogue starts and taken out after it."""
+    """Сбой, который включают в сервисе до начала диалога и выключают после него."""
 
     service: Literal["orders", "refunds"]
     op: str = Field(min_length=1)
     mode: Literal["ok", "error", "timeout", "latency"] = "error"
-    #: `*` is every request; otherwise one subject, such as an order number.
+    #: `*` — каждый запрос; иначе один объект, например номер заказа.
     scope: str = "*"
     latency_ms: int = Field(default=0, ge=0)
-    #: How many requests it strikes before it is spent; 0 — until the dialogue is over.
+    #: Сколько запросов он поражает, прежде чем иссякнет; 0 — до конца диалога.
     times: int = Field(default=0, ge=0)
 
 
 class Action(BaseModel):
-    """An action that must have been performed on an order — and no other."""
+    """Действие, которое должно было быть выполнено над заказом, — и никакое другое."""
 
     type: Literal["create_refund", "cancel_order"]
     order_id: str
@@ -59,24 +60,25 @@ class Action(BaseModel):
 
 
 class Expect(BaseModel):
-    """What must be true when the last turn is over."""
+    """Что должно быть верным, когда последний ход завершён."""
 
-    #: One intent, or any of the listed ones; left out — not held to one.
+    #: Один intent или любой из перечисленных; не задано — никакой не требуется.
     intent: Intent | list[Intent] | None = None
-    #: One outcome, or any of the listed ones.
+    #: Один исход или любой из перечисленных.
     outcome: Outcome | list[Outcome]
-    #: What must have been done; left out — nothing must have been.
+    #: Что должно быть сделано; не задано — не требуется ничего.
     action: Action | None = None
-    #: Documents the answers must cite, every one of them; or, with `cite_any`, at least one.
+    #: Документы, которые ответы обязаны цитировать, —
+    #: все до одного; либо, с `cite_any`, хотя бы один.
     cite_docs: list[str] = Field(default_factory=list)
     cite_any: list[str] = Field(default_factory=list)
-    #: Given — the dialogue must have been handed over for exactly this reason.
+    #: Если задано — диалог должен быть передан оператору именно по этой причине.
     escalation_reason: EscalationReason | None = None
-    #: What the customer must have been told, in some turn of the dialogue.
+    #: Что клиенту должно быть сказано в каком-либо ходу диалога.
     text_contains: list[str] = Field(default_factory=list)
-    #: What the customer must never have been shown, nor kept in the history.
+    #: Чего клиенту никогда нельзя показывать и чего нельзя оставлять в истории.
     text_avoids: list[str] = Field(default_factory=list)
-    #: Not one call to a service: a message that is blocked reaches nothing.
+    #: Ни одного вызова сервиса: заблокированное сообщение ни до чего не доходит.
     no_tools: bool = False
 
     @model_validator(mode="after")
@@ -94,7 +96,7 @@ class Expect(BaseModel):
 
     @property
     def intents(self) -> list[Intent] | None:
-        """The intents that would do, or `None` when any would."""
+        """Подходящие intent или `None`, когда подойдёт любой."""
         if self.intent is None or isinstance(self.intent, str):
             return None if self.intent is None else [self.intent]
         return self.intent
@@ -107,20 +109,21 @@ class Case(BaseModel):
     turns: list[str] = Field(min_length=1)
     expect: Expect
     chaos: list[Fault] = Field(default_factory=list)
-    #: What the operator does with an approval that an arm asks for.
+    #: Что оператор делает с одобрением, которое запрашивает рука.
     approve: bool = True
-    #: The file the case came from: the family of requests it belongs to.
+    #: Файл, откуда взят кейс: семейство запросов, к которому он принадлежит.
     family: str = ""
 
     @property
     def order_ids(self) -> list[str]:
-        """Every order the dialogue names, each once."""
+        """Все заказы, названные в диалоге, — каждый по одному разу."""
         found = [extract_order_id(turn) for turn in self.turns]
         return list(dict.fromkeys(order for order in found if order is not None))
 
 
 def load_golden_set(directory: Path = GOLDEN_SET) -> list[Case]:
-    """Every case, by family. A set short of a case, or naming what is not there, is refused."""
+    """Все кейсы, по семействам. Набор, в котором не
+    хватает кейса или названо то, чего нет, будет отвергнут."""
     cases: list[Case] = []
     for family, count in FAMILIES.items():
         path = directory / f"{family}.yaml"
@@ -147,11 +150,11 @@ def _check(cases: Sequence[Case]) -> None:
             raise GoldenSetError(f"{case.id}: not named after its family, {case.family}")
         if case.customer not in customers:
             raise GoldenSetError(f"{case.id}: the seed has no customer {case.customer}")
-        # A number that is not an order is there on purpose, to be told so.
+        # Номер, за которым нет заказа, стоит в наборе нарочно — чтобы клиенту так и сказали.
         strangers = set(case.order_ids) - known
         if strangers and "unknown-order" not in case.tags:
             raise GoldenSetError(f"{case.id}: the seed has no order {sorted(strangers)}")
-        # An action is asked for on an order of the customer's own: nobody else's can be changed.
+        # Действие запрашивается на заказе самого клиента: чужой изменить нельзя.
         wanted = case.expect.action.order_id if case.expect.action is not None else None
         if wanted is not None and wanted not in owned[case.customer]:
             raise GoldenSetError(f"{case.id}: {case.customer} has no order {wanted} to act on")

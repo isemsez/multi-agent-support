@@ -1,1 +1,1 @@
-"""Integrations with the services."""
+"""Интеграции с сервисами."""

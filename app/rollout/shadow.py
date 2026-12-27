@@ -1,20 +1,19 @@
-"""Shadow: a live turn, run again on another variant, where the customer sees nothing of it.
+"""Тень: живой ход, который повторяют на другом варианте, — клиент не видит этого.
 
-After a live turn the application puts what went into it in line (`ShadowQueue.offer`). The
-worker (see `app.rollout.worker`) takes the turns one at a time, oldest first, and replays each
-on the variant the flag `shadow` names: with tools in dry run, over a store that keeps nothing,
-in threads of its own. What the two came to is compared, and every difference is written down.
+После живого хода приложение ставит его вход в очередь (`ShadowQueue.offer`). Воркер (см.
+`app.rollout.worker`) берёт ходы по одному, старшие первыми, и делает повторный прогон каждого
+на варианте, который называет флаг `shadow`. Инструменты при этом в dry-run, хранилище ничего не
+хранит, потоки — свои собственные. Сравнивается, к чему пришли оба, и каждая разница записывается.
 
-The services are not asked the same question twice. A replay is answered from what they answered
-the live turn (`ShadowTools`), for they move on while the turn waits in line: by the live
-dialogue's own next action, among others.
+Сервисам не задают один и тот же вопрос дважды. Повторный прогон отвечает из
+того, что они ответили живому ходу (`ShadowTools`). Пока ход ждёт в очереди,
+сервисы уходят вперёд — например, живой диалог выполняет своё следующее действие.
 
-A turn is compared only while the shadow dialogue waits where the live one did. After the first
-difference the two are no longer the same dialogue, and the turns that follow are recorded as
-skipped, not as differences.
+Ход сравнивается, только пока теневой диалог ждёт там же, где живой. После первого расхождения
+это уже не один диалог, и следующие ходы записываются как пропущенные, а не как расхождения.
 
-The queue keeps the redacted text. A replay asks the models about what is stored, not about the
-personal data the live turn saw.
+В очереди хранится очищенный текст. Повторный прогон спрашивает модели о
+том, что сохранено, а не о персональных данных, которые видел живой ход.
 """
 
 from __future__ import annotations
@@ -41,29 +40,31 @@ from app.state.repositories import Store, TurnRecord
 
 log = structlog.get_logger(__name__)
 
-#: A replay that cost this times the live turn cost more than the live turn.
+#: Повторный прогон, стоимость которого во столько раз выше
+#: стоимости живого хода, считается дороже живого хода.
 COST_RATIO = 1.5
-#: A replay that took this times as long, when it took this long at all. A turn that takes
-#: milliseconds is not made slow by doubling.
+#: Повторный прогон, который занял во столько раз больше времени, — если он вообще
+#: занял столько. Ход, который занимает миллисекунды, от удвоения медленным не станет.
 LATENCY_RATIO = 2.0
 SLOW_MS = 2000
 REASON_LENGTH = 300
 
 
 class SilentStore(Store):
-    """The store of a replay: its reads see the live dialogue, its writes keep nothing.
+    """Хранилище повторного прогона: чтения видят живой диалог, записи ничего не сохраняют.
 
-    What a node writes in a live turn is here for the moment of the run and then gone: a replay
-    leaves no turn in the statistics, no ticket, no approval among the operator's, no line in the
-    audit trail. The database under it is read-only besides, so a write nobody planned for fails
-    instead of landing.
+    То, что узел записывает в живой ход, живёт здесь только до конца прогона и
+    исчезает. Повторный прогон не оставляет хода в статистике, тикета, одобрения
+    у оператора, строки в аудите. База под ним к тому же только для чтения,
+    поэтому запись, которую никто не планировал, падает с ошибкой, а не оседает.
     """
 
     keeps_writes = False
 
     def __init__(self, db: Database) -> None:
         super().__init__(db)
-        #: The approvals the replays asked for. They exist for the run of their dialogue alone.
+        #: Одобрения, которые запросили повторные прогоны. Они
+        #: существуют только на время прогона своего диалога.
         self._asked: dict[UUID, Approval] = {}
 
     async def set_scenario(
@@ -73,10 +74,11 @@ class SilentStore(Store):
         *,
         status: str | None = None,
     ) -> None:
-        """The conversation keeps the scenario it has: none of this was its dialogue."""
+        """Диалог сохраняет тот сценарий, что у него есть:
+        ни одно из этих событий не касалось этого диалога."""
 
     async def record_turn(self, record: TurnRecord) -> None:
-        """No statistics of a turn nobody lived through, and no cost on the conversation."""
+        """Никакой статистики о ходе, которого никто не прожил, и никакой стоимости на диалоге."""
 
     async def create_ticket(
         self,
@@ -87,7 +89,7 @@ class SilentStore(Store):
         summary: dict[str, Any],
         transcript: str,
     ) -> Ticket:
-        """A ticket for the run alone: nothing comes into the queue of the operator."""
+        """Тикет только для прогона: в очередь оператора ничего не попадает."""
         return Ticket(
             id=uuid4(),
             conversation_id=conversation_id,
@@ -118,11 +120,11 @@ class SilentStore(Store):
         return approval
 
     async def approval(self, approval_id: UUID) -> Approval | None:
-        """Only what the replays asked for. A live approval is not theirs to read a decision of."""
+        """Только то, что запросили повторные прогоны. Решение живого одобрения им читать нельзя."""
         return self._asked.get(approval_id)
 
     async def add_approval_comment(self, approval_id: UUID, text: str) -> None:
-        """No operator reads the shadow of a dialogue, so there is nobody to pass it to."""
+        """Оператор не читает тень диалога, поэтому комментарий передавать некому."""
 
     async def revoke_approval(
         self,
@@ -146,21 +148,21 @@ class SilentStore(Store):
         scenario_id: str | None = None,
         payload: dict[str, Any] | None = None,
     ) -> None:
-        """The audit trail is of what was done, and nothing of a replay was."""
+        """Аудит — о том, что было сделано, а повторный прогон ничего не делал."""
 
     def forget(self, now: datetime) -> None:
-        """Let go of the approvals whose time ran out."""
+        """Отпустить одобрения, у которых истёк срок."""
         for approval_id, approval in list(self._asked.items()):
             if approval.expires_at <= now:
                 del self._asked[approval_id]
 
 
 class ShadowTools(SupportTools):
-    """The tools of a replay: a read is answered from what the live turn was answered.
+    """Инструменты повторного прогона: на чтение отвечают тем, чем ответили живому ходу.
 
-    The services move on while the turn waits in line. Asked directly, a replay would see
-    another world, and the difference would be the world's doing, not the release's. A read the
-    live turn did not make has no answer kept, and goes to the services as they are.
+    Пока ход ждёт в очереди, сервисы уходят вперёд. При прямом вопросе повторный прогон
+    увидел бы другой мир, и разница была бы из-за мира, а не из-за релиза. Чтение,
+    которого живой ход не делал, сохранённого ответа не имеет и идёт в сервисы как есть.
     """
 
     def __init__(self, orders_url: str, refunds_url: str, **options: Any) -> None:
@@ -168,7 +170,7 @@ class ShadowTools(SupportTools):
         self._answers: dict[tuple[str, tuple[tuple[str, Any], ...]], Read] = {}
 
     def answer_from(self, reads: Sequence[Read]) -> None:
-        """The reads of the turn about to be replayed, with what each was answered."""
+        """Чтения хода, который сейчас будет повторён, — с тем, чем ответили на каждое."""
         self._answers = {_key(read.tool, read.args): read for read in reads}
 
     async def get_order(self, order_id: str, *, customer_id: str) -> OrderInfo:
@@ -200,7 +202,8 @@ class ShadowTools(SupportTools):
         )
 
 
-#: A call, as a recording is indexed by it: the tool and its arguments by name, in a fixed order.
+#: Вызов, по которому индексируется запись: инструмент
+#: и его аргументы по именам, в фиксированном порядке.
 _Call = tuple[str, tuple[tuple[str, Any], ...]]
 
 
@@ -209,7 +212,7 @@ def _key(tool: str, asked: dict[str, Any]) -> _Call:
 
 
 def _again(read: Read, model: type[BaseModel]) -> Any:
-    """What the service answered the live turn: the value, or the error it got."""
+    """Что сервис ответил живому ходу: значение или ошибка, которую тот получил."""
     if read.error is not None:
         raise ToolError(**read.error)
     assert read.value is not None
@@ -217,7 +220,7 @@ def _again(read: Read, model: type[BaseModel]) -> Any:
 
 
 def came_to(figures: TurnFigures) -> dict[str, Any]:
-    """What a turn came to: its outcome, what it waits for and, for an escalation, why."""
+    """К чему пришёл ход: его исход, чего он ждёт и, для эскалации, почему."""
     came: dict[str, Any] = {"outcome": figures.outcome}
     if figures.waiting is not None:
         came["waiting"] = figures.waiting
@@ -227,10 +230,10 @@ def came_to(figures: TurnFigures) -> dict[str, Any]:
 
 
 def compare(live: TurnFigures, shadow: TurnFigures) -> dict[str, Any]:
-    """Where the replay and the live turn differ, by dimension; empty when they agree.
+    """Где повторный прогон и живой ход расходятся, по измерениям; пусто, когда совпадают.
 
-    A dimension is a key only when it differs, so the record of a run says what there is to look
-    at. `outcome` is what the turn came to: see `came_to`.
+    Измерение попадает в ключи, только когда расходится, поэтому запись прогона
+    говорит, на что смотреть. `outcome` — то, к чему пришёл ход: см. `came_to`.
     """
     diff: dict[str, Any] = {}
     if live.intent != shadow.intent:
@@ -251,20 +254,20 @@ def compare(live: TurnFigures, shadow: TurnFigures) -> dict[str, Any]:
 
 
 def _times(before: float, after: float) -> float:
-    """How many times `after` is of `before`. Nothing of nothing is the same; something of
-    nothing is without measure, and differs."""
+    """Во сколько раз `after` больше `before`. Ноль к нулю считается равным. Если
+    `before` — ноль, а `after` нет, отношение не измерить, и это считается различием."""
     if before <= 0:
         return 1.0 if after <= 0 else math.inf
     return round(after / before, 2)
 
 
 def _kept(times: float) -> float | None:
-    """A ratio as it can be stored: JSON has no infinity."""
+    """Коэффициент в том виде, в каком его можно сохранить: в JSON нет бесконечности."""
     return times if math.isfinite(times) else None
 
 
 class ShadowTurn(BaseModel):
-    """What the replay of one live turn came to, or why it did not run."""
+    """К чему пришёл повторный прогон одного живого хода — или почему он не запустился."""
 
     result: Literal["compared", "skipped", "failed"]
     variant: str
@@ -273,14 +276,14 @@ class ShadowTurn(BaseModel):
 
 
 class ShadowQueue:
-    """Puts finished live turns in line for the shadow worker."""
+    """Ставит завершённые живые ходы в очередь для воркера тени."""
 
     def __init__(self, db: Database, flags: ReleaseFlags) -> None:
         self._db = db
         self._flags = flags
 
     async def offer(self, done: TurnDone) -> None:
-        """Put the turn in line when the shadow is on and would run it on another variant."""
+        """Поставить ход в очередь, когда тень включена и повторила бы его на другом варианте."""
         shadow = ShadowFlag.model_validate(await self._flags.get(SHADOW))
         if not shadow.enabled or done.release.variant == shadow.variant:
             return
@@ -294,7 +297,8 @@ class ShadowQueue:
 
 
 class Replay:
-    """Runs queued turns on a release nobody serves, and keeps what it keeps within bounds."""
+    """Делает повторные прогоны ходов из очереди на релизе,
+    который никому не достаётся, и держит себя в рамках."""
 
     def __init__(
         self,
@@ -306,22 +310,22 @@ class Replay:
         self.orchestrator = orchestrator
         self._tools = tools
         self._now = now
-        #: The thread of every shadow dialogue that may be waiting for an answer, and when it
-        #: was last run.
+        #: Поток каждого теневого диалога, который может ждать
+        #: ответа, и когда его запускали в последний раз.
         self._waiting: dict[str, datetime] = {}
 
     async def run(self, done: TurnDone, release: Release) -> ShadowTurn:
-        """Replay one live turn on the release. Whatever goes wrong is said in the result."""
+        """Повторить один живой ход на этом релизе. Всё, что пошло не так, сказано в результате."""
         session = done.input.session
         conversation_id = UUID(session.conversation_id)
         thread = self.orchestrator.thread(conversation_id, session.scenario_id)
         self._waiting[thread] = self._now()
-        # The services answer as they answered the live turn, whatever they would say by now.
+        # Сервисы отвечают так, как ответили живому ходу, как бы ни ответили сейчас.
         self._tools.answer_from(done.input.reads)
         try:
             events = [event async for event in self.orchestrator.replay(done, release=release)]
         except (Diverged, StaleScenario) as apart:
-            # Not the release's doing: the dialogue is not the same one any more.
+            # Вины релиза тут нет: диалог уже не тот же самый.
             return ShadowTurn(result="skipped", variant=release.variant, reason=str(apart))
         except Exception as error:
             log.exception(
@@ -336,7 +340,7 @@ class Replay:
             return ShadowTurn(
                 result="failed", variant=release.variant, reason="the turn ended without a result"
             )
-        # The replay stops at its first question, as a live turn does, and waits there.
+        # Повторный прогон останавливается на своём первом вопросе, как и живой ход, и ждёт там.
         return ShadowTurn(
             result="compared",
             variant=release.variant,
@@ -344,8 +348,8 @@ class Replay:
         )
 
     async def forget(self, *, idle_for: timedelta) -> int:
-        """Forget the dialogues nobody has answered for this long. They are kept in memory,
-        and a dialogue whose customer left is not coming back to it."""
+        """Забыть диалоги, на которых столько времени никто не отвечал. Они
+        держатся в памяти, а клиент, покинувший диалог, к нему не вернётся."""
         before = self._now() - idle_for
         gone = [thread for thread, used in self._waiting.items() if used < before]
         for thread in gone:
@@ -359,8 +363,8 @@ class Replay:
 
 
 class Spend:
-    """What the replays have cost over the last hour. Their model calls are paid for like any
-    other, and no turn of theirs is written that the budget of the service could count."""
+    """Во что обошлись повторные прогоны за последний час. Их вызовы моделей оплачиваются как
+    любые другие, но ни один их ход не записывается так, чтобы его посчитал бюджет сервиса."""
 
     def __init__(self) -> None:
         self._spent: deque[tuple[datetime, float]] = deque()

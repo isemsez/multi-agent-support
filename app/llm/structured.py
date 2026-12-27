@@ -1,4 +1,4 @@
-"""Structured output without a native schema mode: JSON mode, validation and one repair."""
+"""Структурированный вывод без штатного режима схемы: режим JSON, валидация и одна починка."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from app.llm.types import ChatMessage, LlmClient, LlmError, ModelRole
 
-#: The first attempt and one repair. More attempts rarely help and always cost money.
+#: Первая попытка и одна починка. Больше попыток редко помогает и всегда стоит денег.
 ATTEMPTS = 2
 PROBLEM_LENGTH = 500
 
@@ -21,7 +21,7 @@ REPAIR_PROMPT = (
 
 
 class StructuredOutputError(LlmError):
-    """The model repeatedly failed to return JSON matching the schema."""
+    """Модель несколько раз подряд не смогла вернуть JSON, соответствующий схеме."""
 
     def __init__(self, message: str, *, raw: str, problem: str) -> None:
         super().__init__(message)
@@ -30,7 +30,7 @@ class StructuredOutputError(LlmError):
 
 
 def json_instruction(schema: type[BaseModel]) -> str:
-    """JSON mode requires the word "json" and a description of the expected object in the prompt."""
+    """Режим JSON требует в промпте слова «json» и описания ожидаемого объекта."""
     schema_json = json.dumps(schema.model_json_schema(), ensure_ascii=False, separators=(",", ":"))
     return (
         "Ответь одним валидным JSON-объектом и ничем кроме него: без markdown, без пояснений.\n"
@@ -39,7 +39,7 @@ def json_instruction(schema: type[BaseModel]) -> str:
 
 
 def extract_json(text: str) -> Any:
-    """The JSON value in a completion, whether bare, fenced or wrapped in prose."""
+    """Значение JSON в ответе модели: голое, в блоке кода или среди обычного текста."""
     candidate = text.strip()
     if candidate.startswith("```"):
         candidate = candidate.strip("`").removeprefix("json").strip()
@@ -63,12 +63,13 @@ async def structured_call[T: BaseModel](
     temperature: float | None = 0.0,
     max_tokens: int | None = None,
 ) -> T:
-    """Ask for JSON, validate against the schema, repair once, then give up."""
-    # Classification must be reproducible, so structured calls never use the provider default.
+    """Запросить JSON, проверить по схеме, один раз починить и сдаться."""
+    # Классификация должна воспроизводиться, поэтому структурированные
+    # вызовы никогда не берут значение провайдера по умолчанию.
     temperature = 0.0 if temperature is None else temperature
     base = list(messages)
     instruction: ChatMessage = {"role": "system", "content": json_instruction(schema)}
-    # Next to the system prompt when there is one, so it reads as part of the task.
+    # Рядом с системным промптом, если он есть, чтобы инструкция читалась как часть задачи.
     base.insert(1 if base and base[0]["role"] == "system" else 0, instruction)
     repair: list[ChatMessage] = []
     raw, problem = "", "no answer"

@@ -1,1 +1,1 @@
-"""The LLM layer: an OpenAI-compatible client, a scripted fake, pricing and a replay cache."""
+"""Слой LLM: клиент, совместимый с OpenAI, подставная модель по сценариям, цены и кэш повторов."""

@@ -1,1 +1,1 @@
-"""HTTP layer: the conversation routes with their SSE stream, the admin routes, the service."""
+"""HTTP-слой: маршруты диалогов с их потоком SSE, admin-маршруты, сервис."""

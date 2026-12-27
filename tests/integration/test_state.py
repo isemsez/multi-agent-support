@@ -1,4 +1,4 @@
-"""Integration tests that need Postgres or Redis."""
+"""Интеграционные тесты, которым нужны Postgres или Redis."""
 
 from __future__ import annotations
 
@@ -164,7 +164,7 @@ async def test_shadow_run_links_to_its_queue_item(db: Database) -> None:
         await session.commit()
 
     async with db.session() as session:
-        # The name of the live side is no word of SQL: a query by hand needs no quotes.
+        # Имя живой стороны — не ключевое слово SQL: ручной запрос обходится без кавычек.
         row = (await session.execute(text("SELECT live, diff FROM shadow_runs"))).one()
 
     assert tuple(row) == ({"intent": "faq"}, {"intent": True})
@@ -233,7 +233,8 @@ async def test_chunk_search_by_vector_and_by_russian_word_form(db: Database) -> 
         await session.commit()
 
     async with db.session() as session:
-        # `russian` stems the query so "возврата" matches "возврат".
+        # `russian` приводит запрос к начальной форме
+        # слова, поэтому «возврата» совпадает с «возврат».
         lexical = (
             (
                 await session.execute(
@@ -273,7 +274,7 @@ async def test_rate_limiter_and_flag_cache(redis_client) -> None:
 async def test_rate_limiter_fails_open_without_redis() -> None:
     from redis.asyncio import Redis
 
-    # Port 1 refuses connections immediately.
+    # Порт 1 сразу отказывает в соединении.
     redis = Redis.from_url("redis://127.0.0.1:1")
     try:
         result = await RateLimiter(redis).hit("ratelimit:down", limit=1)
@@ -303,11 +304,11 @@ async def test_copies_share_the_lock_and_only_the_holder_lets_go(redis_client) -
     first, second = ConversationLock(redis_client), ConversationLock(redis_client)
     await first.claim("c1")
     with pytest.raises(ConversationBusy):
-        # Another copy of the application, the same conversation.
+        # Другая копия приложения, тот же диалог.
         await second.claim("c1")
     assert await redis_client.get("lock:conv:c1") is not None
 
-    # The key changed hands, as after an expiry: the old holder releases nothing.
+    # Ключ сменил владельца, как после истечения срока: прежний владелец ничего не освобождает.
     await redis_client.set("lock:conv:c1", "someone-else")
     await first.release("c1")
 

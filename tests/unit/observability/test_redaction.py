@@ -1,10 +1,10 @@
-"""What may leave the process for a trace or a log line."""
+"""Что может покинуть процесс ради трейса или строки лога."""
 
 from __future__ import annotations
 
 from app.observability.redaction import LIST_LIMIT, TEXT_LIMIT, attribute, is_identifier, safe
 
-#: A real id of a conversation: thirteen of its digits are joined by dashes, as on a card.
+#: Настоящий идентификатор диалога: тринадцать его цифр соединены дефисами, как на карте.
 CONVERSATION = "77b18693-4538-4568-8f69-dd8120c4d676"
 
 
@@ -31,7 +31,7 @@ def test_long_text_is_cut_and_long_lists_are_cut() -> None:
 
 
 def test_an_identifier_is_never_mistaken_for_a_card_number() -> None:
-    """Found live: a conversation id came out of the trace with its middle read as a card."""
+    """Идентификатор диалога не выходит из трейса с серединой, принятой за номер карты."""
     line = safe(
         {
             "conversation_id": CONVERSATION,
@@ -44,11 +44,11 @@ def test_an_identifier_is_never_mistaken_for_a_card_number() -> None:
 
     assert line == {
         "conversation_id": CONVERSATION,
-        # Not in the shape of an identifier, and full of digits: only its key saves it.
+        # Не в форме идентификатора и полон цифр: спасает только имя ключа.
         "trace_id": "1234567890abcdef1234567890abcdef",
         "order_ids": ["ORD-1001"],
         "nested": {"request_id": "12345678-9012-3456-7890-123456789012"},
-        # In free text an identifier in its own shape stays, and a card next to it is masked.
+        # В свободном тексте идентификатор в своей форме остаётся, а карта рядом с ним маскируется.
         "note": f"диалог {CONVERSATION}, карта [CARD]",
     }
 

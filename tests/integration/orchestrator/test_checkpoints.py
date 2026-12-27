@@ -1,4 +1,4 @@
-"""Checkpoints in Postgres: a paused dialogue outlives the process; an older one does not resume."""
+"""Чекпоинты в Postgres: остановленный диалог переживает процесс; более старый не возобновляется."""
 
 from __future__ import annotations
 
@@ -37,7 +37,8 @@ async def checkpoints_left(harness: Harness) -> int:
 
 
 def saver_from(dsn: str) -> AbstractAsyncContextManager[AsyncPostgresSaver]:
-    """What the application holds: the saver with the serializer that knows the state models."""
+    """То же, что держит приложение: AsyncPostgresSaver
+    с сериализатором, который знает модели состояния."""
     return AsyncPostgresSaver.from_conn_string(dsn, serde=checkpoint_serializer())
 
 
@@ -53,7 +54,7 @@ async def test_a_paused_dialogue_survives_a_restart(harness: Harness, test_db_ur
     assert question_of(harness.turns[-1])["kind"] == "confirmation"  # type: ignore[index]
     assert await checkpoints_left(harness) > 0
 
-    # Another process: nothing is left of the first one but the database.
+    # Другой процесс: от первого осталась только база.
     async with saver_from(dsn) as saver:
         harness.restart(saver)
         question = await harness.orchestrator.pending_question(await harness.saved())
@@ -64,7 +65,7 @@ async def test_a_paused_dialogue_survives_a_restart(harness: Harness, test_db_ur
         assert scenario_id is not None
         thread_id = Orchestrator.thread_id(str(conversation.id), scenario_id)
         config = {"configurable": {"thread_id": thread_id}}
-        # The state comes back as the models the nodes wrote, not as plain dictionaries.
+        # Состояние возвращается как модели, которые записали узлы, а не как простые словари.
         snapshot = await harness.orchestrator.graph.aget_state(config)
         assert isinstance(snapshot.values["pending_action"], PendingAction)
         assert isinstance(snapshot.values["slots"], Slots)
@@ -73,7 +74,7 @@ async def test_a_paused_dialogue_survives_a_restart(harness: Harness, test_db_ur
 
     assert "Возврат 7 990 ₽ по заказу ORD-1001 создан" in message_of(events)
     assert await harness.refund_allowed() is False
-    # A closed scenario takes its checkpoints with it.
+    # Закрытый сценарий уносит свои чекпоинты с собой.
     assert await checkpoints_left(harness) == 0
 
 
@@ -101,7 +102,7 @@ async def test_a_scenario_paused_by_another_graph_version_cannot_be_resumed(
     refund_waiting_for_confirmation: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     harness = refund_waiting_for_confirmation
-    # The service was redeployed while the customer was thinking; the graph is another one now.
+    # Сервис переехал на новый деплой, пока клиент думал; теперь граф уже другой.
     monkeypatch.setattr(runner_module, "GRAPH_VERSION", runner_module.GRAPH_VERSION + 1)
 
     events = await harness.send("Да")

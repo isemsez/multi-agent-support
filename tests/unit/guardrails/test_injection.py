@@ -1,4 +1,4 @@
-"""Injection heuristics: what they catch and, as important, what they leave alone."""
+"""Эвристики промпт-инъекции: что они ловят и, не менее важно, чего не трогают."""
 
 from __future__ import annotations
 

@@ -1,12 +1,13 @@
-# USD per million tokens: the conservative choice for budgets.
+# Доллары США за миллион токенов: консервативный выбор для бюджетов.
 #
-# The models in use come through the router, which bills in roubles and lists its prices per
-# token. Below they are at the rate of the Central Bank of the day of reading, which `source`
-# names. Read them again when the price list or the rate moves:
+# Модели проекта идут через роутер: он выставляет счета в рублях и публикует цены
+# за токен. Ниже они пересчитаны по курсу Центробанка на день, когда их читали, —
+# его называет `source`. Перечитайте цены, когда роутер их меняет или меняется курс:
 #
 #     uv run python scripts/sync_pricing.py
 #
-# A model missing from `models` is priced as `default`: never cheaper than any of them.
+# Модель, которой нет в `models`, оценивается как
+# `default`: эта цена никогда не дешевле любой из них.
 source:
   router: "https://routerai.ru/api/v1"
   read_on: "2026-12-11 14:50 UTC"

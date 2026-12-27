@@ -1,16 +1,16 @@
-"""Drops what was cached, so that the next request pays for it again: `make clean`.
+"""Стирает кэш, чтобы следующий запрос снова заплатил за него: `make clean`.
 
     uv run python scripts/clean_cache.py              # embeddings and cached flag reads in Redis
     uv run python scripts/clean_cache.py --answers    # and the answers the evals replay from files
 
-In Redis: the embeddings (`embed:*`, kept a day) and the copies of the flags that every turn
-reads (`flags:cache:*`). Left alone on purpose: the counters of the rate limits (`ratelimit:*`),
-the locks of the dialogues (`lock:*`) and the idempotency keys of the services (`idem:*`) —
-dropped, they would let through what they keep out.
+В Redis: эмбеддинги (`embed:*`, хранятся день) и копии флагов, которые читает
+    каждый ход (`flags:cache:*`). Нарочно оставлены: счётчики лимитов частоты
+    (`ratelimit:*`), блокировки диалогов (`lock:*`) и ключи идемпотентности
+    сервисов (`idem:*`) — если их стереть, они пропустили бы то, что не пускают.
 
-The answers are the replay cache of the evals, `evals/out/cache`: a run asks the model once and
-is answered from a file afterwards. Another prompt or another model is another key, so the old
-files cost only space; drop them to see what a first run costs in time and money.
+Ответы — это кэш повторов оценок, `evals/out/cache`: прогон спрашивает модель один раз, а дальше
+    отвечает из файла. Другой промпт или другая модель — другой ключ, поэтому старые файлы занимают
+    только место. Сотрите их, чтобы увидеть, во что обходится первый прогон по времени и деньгам.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from app.rag.embeddings import CACHE_PREFIX
 from app.runtime import run_async
 from app.state.redis import FLAGS_PREFIX, create_redis
 
-#: What may be dropped in Redis, by prefix. Everything else keeps what it keeps.
+#: Что можно стереть в Redis, по префиксам. Всё остальное хранит то, что хранит.
 PREFIXES = (CACHE_PREFIX, FLAGS_PREFIX)
 BATCH = 500
 ANSWERS = Path(__file__).resolve().parents[1] / "evals" / "out" / "cache"
@@ -37,10 +37,10 @@ ANSWERS = Path(__file__).resolve().parents[1] / "evals" / "out" / "cache"
 async def drop(
     redis: Redis, prefixes: Sequence[str] = PREFIXES, *, batch: int = BATCH
 ) -> dict[str, int]:
-    """How many keys each prefix took out.
+    """Сколько ключей взял каждый префикс.
 
-    Scanned and deleted in batches: `KEYS` would hold Redis for as long as it runs, and a
-    thousand single deletions would hold the line.
+    Просмотр и удаление идут пакетами: `KEYS` занимала бы Redis всё время
+    своей работы, а тысяча одиночных удалений занимала бы соединение.
     """
     dropped = {}
     for prefix in prefixes:
@@ -56,7 +56,7 @@ async def drop(
 
 
 def drop_answers(directory: Path) -> tuple[int, int]:
-    """The files of the replay cache and how much they took, removed; nothing if there is none."""
+    """Файлы кэша повторов и сколько они занимали, удалены; ничего, если их нет."""
     files = [path for path in directory.rglob("*") if path.is_file()] if directory.is_dir() else []
     size = sum(path.stat().st_size for path in files)
     if files:
@@ -65,7 +65,7 @@ def drop_answers(directory: Path) -> tuple[int, int]:
 
 
 async def clean(*, answers: bool) -> list[str]:
-    """Drop what is asked for, and say how much of each."""
+    """Стереть то, о чём просят, и сообщить, сколько чего."""
     settings = Settings()
     lines = []
     if settings.redis_url:

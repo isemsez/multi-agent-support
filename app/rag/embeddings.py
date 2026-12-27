@@ -1,4 +1,4 @@
-"""Text embeddings: a protocol, the Ollama implementation, a deterministic fake and a cache."""
+"""Эмбеддинги текста: протокол, реализация на Ollama, детерминированная подставная модель и кэш."""
 
 from __future__ import annotations
 
@@ -18,12 +18,13 @@ from redis.exceptions import RedisError
 CACHE_PREFIX = "embed:"
 CACHE_TTL_SECONDS = 24 * 3600
 TOKEN = re.compile(r"[a-zа-яё0-9]+")
-# A crude stem: enough to match "возврат" with "возврата" and "товар" with "товаром".
+# Грубая основа слова: этого хватает, чтобы сопоставить
+# «возврат» с «возврата» и «товар» с «товаром».
 STEM_LENGTH = 5
 
 
 class EmbeddingError(RuntimeError):
-    """The embedding provider failed or returned something unusable."""
+    """Поставщик эмбеддингов упал или вернул что-то непригодное."""
 
 
 class Embedder(Protocol):
@@ -50,7 +51,7 @@ def normalize(vector: list[float]) -> list[float]:
 
 
 class EmbeddingCache:
-    """Process memory first, Redis second. Any Redis problem is a cache miss."""
+    """Сперва память процесса, потом Redis. Любая проблема Redis — промах кэша."""
 
     def __init__(self, redis: Redis | None = None, ttl_seconds: int = CACHE_TTL_SECONDS) -> None:
         self._redis = redis
@@ -86,7 +87,7 @@ class EmbeddingCache:
 
 
 class OllamaEmbedder:
-    """`bge-m3` through Ollama's native `/api/embed` endpoint, running on the laptop's CPU."""
+    """`bge-m3` через родной эндпоинт Ollama `/api/embed` — работает на CPU ноутбука."""
 
     def __init__(
         self,
@@ -150,16 +151,16 @@ class OllamaEmbedder:
         return vectors
 
 
-#: How similar two texts are that share no stem at all. A real model keeps unrelated texts at
-#: 0.25–0.40 and puts related ones at 0.64–0.78 (bge-m3, on this knowledge base); without this
-#: the fake would hold every pair in one narrow band, and a threshold would not mean in a test
-#: what it means in a run.
+#: Насколько похожи два текста, у которых нет ни одной общей основы. Настоящая
+#: модель держит несвязанные тексты на 0.25–0.40, а связанные — на 0.64–0.78
+#: (bge-m3, на этой базе знаний). Без этого подставная модель держала бы каждую
+#: пару в одной узкой полосе, и порог означал бы в тесте не то, что в прогоне.
 UNRELATED = 0.35
 
 
 class FakeEmbedder:
-    """Deterministic hashed bag of stems, with a part every text shares: similar texts get
-    similar vectors, without a model."""
+    """Детерминированный хэшированный набор основ с частью, общей для всех
+    текстов: похожие тексты получают похожие векторы — и всё это без модели."""
 
     model = "fake-embedder"
     dimension = 1024
@@ -173,8 +174,8 @@ class FakeEmbedder:
         for stem, count in counts.items():
             bucket = int(hashlib.md5(stem.encode("utf-8")).hexdigest(), 16) % (self.dimension - 1)
             result[bucket] += 1.0 + math.log(count)
-        # The last component is the same for every text. Once normalised, two texts that share a
-        # stem sit `UNRELATED` above two that share none.
+        # Последняя компонента одинакова у всех текстов. После нормализации косинусная
+        # близость двух текстов с общей основой на `UNRELATED` выше, чем у двух без общей.
         length = math.sqrt(sum(value * value for value in result))
         result[-1] = length * math.sqrt(UNRELATED / (1 - UNRELATED))
         return normalize(result)

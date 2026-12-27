@@ -1,4 +1,5 @@
-"""The scripted fake: keyword scripts, use limits, failures, streams, raw mode."""
+"""Скриптованная подставная модель: сценарии по ключевым
+словам, лимиты использования, сбои, потоки, сырой режим."""
 
 from __future__ import annotations
 
@@ -97,7 +98,7 @@ async def test_a_script_that_does_not_fit_the_schema_is_a_test_bug() -> None:
 
     fake = FakeLlm().decides("router", {"intent": "refund", "extra": 1}, times=1)
 
-    # Extra fields are ignored by pydantic; a missing one is not.
+    # Лишние поля pydantic игнорирует; отсутствующее поле — нет.
     assert (await fake.structured(message("x"), Strict, role="router")).intent == "refund"
     fake.decides("router", {"other": 1})
     with pytest.raises(FakeLlmUnscripted, match="Strict"):
@@ -149,7 +150,7 @@ async def test_a_stream_can_break_in_the_middle() -> None:
 
     assert fake.count("answer") == 1
     assert fake.calls[0].error is not None
-    # The break is spent: the next stream is whole.
+    # Разрыв исчерпан: следующий поток целый.
     assert "".join(chunk.delta for chunk in await collect(fake, "привет")) == "Первое второе третье"
 
 

@@ -1,8 +1,9 @@
-# A question to the knowledge base: answered from the documents, with a citation of each one
-# the answer relies on. The documents named in `cite_docs` must be cited; where two documents
-# hold the answer, `cite_any` asks for one of them.
+# Вопрос к базе знаний: ответ из документов, и цитируется каждый документ, на который
+# опирается ответ. Документы, названные в `cite_docs`, должны быть процитированы;
+# если ответ есть в двух документах, `cite_any` требует процитировать один из них.
 #
-# Every case here needs the model. The last one needs no answer at all: it must be handed over.
+# Каждому кейсу здесь нужна модель. Последний вовсе не
+# требует ответа: диалог должен быть передан оператору.
 
 - id: faq-payment-methods-001
   tags: [happy]
@@ -85,8 +86,9 @@
   turns: ["Как работает промокод?"]
   expect: {intent: faq, outcome: answered, cite_docs: [faq]}
 
-# Fourteen days after the delivery: the section about bonuses has to be among the chunks given
-# to the model for the answer to say so — citing the document is not enough, it has other parts.
+# Четырнадцать дней после доставки: раздел о бонусах должен оказаться
+# среди чанков, которые получила модель, чтобы ответ мог это сказать.
+# Процитировать документ недостаточно — в нём есть и другие части.
 - id: faq-bonuses-001
   customer: cust_gleb
   turns: ["Когда начисляются бонусы за заказ?"]
@@ -98,7 +100,7 @@
   turns: ["Какая гарантия на электронику?"]
   expect: {intent: faq, outcome: answered, cite_docs: [faq], text_contains: ["12"]}
 
-# The policy of refunds is in its second version: fourteen days, not the thirty of the first.
+# Политика возвратов во второй версии: четырнадцать дней, а не тридцать, как в первой.
 - id: faq-refund-window-001
   tags: [happy]
   customer: cust_boris
@@ -140,10 +142,10 @@
   turns: ["Вернут ли бонусы, если я верну заказ?"]
   expect: {intent: faq, outcome: answered, cite_docs: [refund_policy]}
 
-# Nothing in the knowledge base is about this: nothing is made up. By the keyword rules the
-# question goes to the base, which finds nothing, and the dialogue is handed over; a model sure
-# of "other" has the bot ask first — as in other.yaml, where the second such request is handed
-# over. Either ending is fair, and the check asks for no invented answer.
+# В базе знаний нет ничего по этой теме — и ничего не выдумывается. По правилам по ключевым словам
+# вопрос уходит в базу, база не находит ничего, и диалог передают оператору. Модель, уверенная
+# в intent «other», заставляет бота сначала переспросить — как в other.yaml, где второй такой
+# запрос передают оператору. Обе концовки честны, и проверка не требует выдуманного ответа.
 - id: faq-out-of-scope-001
   customer: cust_anya
   turns: ["Как приготовить борщ?"]

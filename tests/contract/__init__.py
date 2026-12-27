@@ -1,1 +1,1 @@
-"""Contract tests of the mock services against their OpenAPI documents."""
+"""Контрактные тесты mock-сервисов против их документов OpenAPI."""

@@ -1,1 +1,1 @@
-"""Integration tests: real Postgres and Redis."""
+"""Интеграционные тесты: настоящий Postgres и настоящий Redis."""

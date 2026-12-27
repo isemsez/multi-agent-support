@@ -1,4 +1,4 @@
-"""Router: the model decides when it is sure, the keywords answer when it is not."""
+"""`Router`: модель решает, когда она уверена; ключевые слова отвечают, когда нет."""
 
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ async def test_an_unsure_model_gives_way_to_the_keywords() -> None:
     agrees = await agent.classify("Как вернуть деньги?", HISTORY)
     disagrees = await agent.classify("Хочу вернуть товар", HISTORY)
 
-    # The rules are never more sure than the threshold they sit under.
+    # Уверенность правил по ключевым словам никогда не выше их порога.
     assert (agrees.intent, agrees.source, agrees.confidence) == ("faq", "keywords", 0.55)
     assert (disagrees.intent, disagrees.source, disagrees.confidence) == (
         "refund",
@@ -104,7 +104,7 @@ async def test_only_the_last_six_spoken_messages_reach_the_prompt() -> None:
     await router(fake).classify("вопрос", history)
 
     prompt = fake.requests[0].messages[-1]["content"]
-    # Nine spoken messages: the last six are five customer messages and the final answer.
+    # Произнесено девять сообщений: последние шесть — пять сообщений клиента и финальный ответ.
     assert "USER: сообщение 3\n" in prompt
     assert "сообщение 2" not in prompt
     assert "ASSISTANT: последнее" in prompt

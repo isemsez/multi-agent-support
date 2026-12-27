@@ -1,13 +1,12 @@
-"""The shadow worker: `python -m app.rollout.worker` (also `make shadow`).
+"""Воркер тени: `python -m app.rollout.worker` (также `make shadow`).
 
-A process of its own, so that a slow candidate never keeps a live turn waiting. It takes the
-turns in line one at a time, oldest first, and answers on port 8003 with `/healthz` and
-`/metrics`.
+Отдельный процесс, чтобы медленный кандидат никогда не заставлял живой ход ждать. Он берёт
+ходы из очереди по одному, старшие первыми, и отвечает на порту 8003 с `/healthz` и `/metrics`.
 
-Its model calls cost real money, and are exported under the names the application uses, under
-the job of this process. No turn of a replay counts as a turn of the service. The replays have
-a ceiling of their own for an hour (`BUDGET__MAX_SHADOW_COST_PER_HOUR_USD`): over it the worker
-waits, and the queue grows where it can be seen.
+Его вызовы моделей стоят реальных денег и экспортируются с именами, которые
+использует приложение, но под job этого процесса. Ни один ход повторного
+прогона не считается ходом сервиса. У повторных прогонов свой потолок на час
+(`BUDGET__MAX_SHADOW_COST_PER_HOUR_USD`). Выше него воркер ждёт, а очередь растёт там, где её видно.
 """
 
 from __future__ import annotations
@@ -61,27 +60,27 @@ from app.state.repositories import QueuedTurn, Store
 
 log = structlog.get_logger(__name__)
 
-#: Tells the threads of the replays from those the customers' turns are resumed from.
+#: Отличает потоки повторных прогонов от тех, с которых возобновляются ходы клиентов.
 NAMESPACE = "shadow:"
-#: How often the depth of the queue is read from the database.
+#: Как часто глубина очереди читается из базы данных.
 DEPTH_EVERY = timedelta(seconds=5)
 
 
 @dataclass
 class Worker:
-    """Takes the turns in line one at a time and replays them."""
+    """Берёт ходы из очереди по одному и делает их повторные прогоны."""
 
     store: Store
     flags: ReleaseFlags
     releases: Releases
     replay: Replay
     obs: Observability
-    #: What the replays may cost in an hour.
+    #: Сколько могут стоить повторные прогоны за час.
     budget_usd: float
     spend: Spend = field(default_factory=Spend)
-    #: How long to wait before looking at the queue again when there was nothing in it.
+    #: Сколько ждать перед следующим взглядом на очередь, когда в ней ничего не оказалось.
     poll_seconds: float = 1.0
-    #: A shadow dialogue nobody has answered for this long is forgotten.
+    #: Теневой диалог, на котором столько времени никто не отвечал, забывается.
     idle_for: timedelta = timedelta(hours=2)
     now: Callable[[], datetime] = utc_now
     _over_budget: bool = field(default=False, repr=False)
@@ -92,7 +91,8 @@ class Worker:
         return self.obs.metrics
 
     async def run(self, stop: asyncio.Event) -> int:
-        """Replay until `stop` is set. The replay that has begun is finished first."""
+        """Делать повторные прогоны, пока не установлен `stop`.
+        Начатый повторный прогон сначала доводится до конца."""
         left = await self.store.requeue_shadow()
         if left:
             log.warning("shadow.requeued", items=left, reason="a worker went down with them")
@@ -105,15 +105,15 @@ class Worker:
                     continue
                 await self._replay(item)
             except (SQLAlchemyError, RedisError) as error:
-                # Storage is away. What was in hand is left as running: it is put back in line
-                # when a worker starts again.
+                # Хранилище недоступно. Взятое в работу остаётся помеченным как
+                # запущенное: при новом старте воркера оно вернётся в очередь.
                 log.warning("shadow.storage_away", error=type(error).__name__)
                 await self._wait(stop)
                 continue
             replayed += 1
         return replayed
 
-    # --- Internals ---
+    # --- Внутреннее устройство ---
 
     async def _next(self) -> QueuedTurn | None:
         hour_ago = self.now() - timedelta(hours=1)
@@ -141,11 +141,11 @@ class Worker:
                 diff=diff,
             )
         except IntegrityError:
-            # The conversation is gone, and with it the right to keep a record of its turn.
+            # Диалог исчез, а вместе с ним и право хранить запись о его ходе.
             log.warning("shadow.unrecorded", conversation_id=str(item.conversation_id))
             await self.store.abandon_shadow(item.id)
         except Exception:
-            # Said and left behind: one turn must not stop the ones after it.
+            # Записали в лог и пошли дальше: один ход не должен останавливать идущие после него.
             log.exception("shadow.item_failed", conversation_id=str(item.conversation_id))
             await self.store.abandon_shadow(item.id)
 
@@ -175,7 +175,8 @@ class Worker:
         return turn, diff
 
     async def _depth(self, *, force: bool = False) -> None:
-        """Say how long the queue is. The database is asked every few seconds at most."""
+        """Сообщить, какова длина очереди. Базу данных
+        спрашивают не чаще, чем раз в несколько секунд."""
         now = self.now()
         if not force and self._depth_at is not None and now - self._depth_at < DEPTH_EVERY:
             return
@@ -185,7 +186,7 @@ class Worker:
         self._depth_at = now
 
     async def _wait(self, stop: asyncio.Event) -> None:
-        """Nothing to do: forget what is idle, say how long the queue is, wait to be stopped."""
+        """Делать нечего: забыть то, что простаивает, сообщить длину очереди и ждать остановки."""
         await self.replay.forget(idle_for=self.idle_for)
         await self._depth(force=True)
         with contextlib.suppress(TimeoutError):
@@ -194,15 +195,15 @@ class Worker:
 
 @asynccontextmanager
 async def open_worker(settings: Settings) -> AsyncIterator[Worker]:
-    """Build the worker from the settings: the shadow of the application, with nothing live."""
-    # Its own service in the traces: a replay is told from a live turn by its name there.
+    """Собрать воркер из настроек: тень приложения, в которой нет ничего живого."""
+    # Свой сервис в трейсах: повторный прогон отличают от живого хода по имени в трейсе.
     settings.service_name = f"{settings.service_name}-shadow"
     configure_logging(settings.log_level, console=settings.log_format == "console")
     obs = Observability(Tracing(settings), Metrics(models=model_names(settings)), live=False)
     obs.start()
     async with AsyncExitStack() as stack:
         stack.push_async_callback(obs.stop)
-        # Two pools of one connection each: one writes the queue, the other cannot write at all.
+        # Два пула по одному соединению: один пишет очередь, другой не может писать вовсе.
         db = Database.connect(settings.database_url, pool_size=1, max_overflow=0)
         stack.push_async_callback(db.dispose)
         reading = Database.connect(
@@ -214,7 +215,8 @@ async def open_worker(settings: Settings) -> AsyncIterator[Worker]:
             stack.push_async_callback(redis.aclose)
         embedder = embedder_for(settings, redis)
         stack.push_async_callback(embedder.close)
-        # Nothing irreversible runs here, and the reads are answered as the live turn was.
+        # Ничего необратимого здесь не запускается, а на
+        # чтения отвечают так, как ответили живому ходу.
         tools = ShadowTools(settings.orders_service_url, settings.refunds_service_url)
         stack.push_async_callback(tools.close)
         llm = OpenAiCompatibleLlm(settings)
@@ -246,7 +248,7 @@ async def open_worker(settings: Settings) -> AsyncIterator[Worker]:
 
 
 def create_app(worker: Worker) -> FastAPI:
-    """The two endpoints of the worker: that it is alive, and what it has counted."""
+    """Два эндпоинта воркера: жив ли он и что успел посчитать."""
     app = FastAPI(
         title="Support bot — shadow worker", docs_url=None, redoc_url=None, openapi_url=None
     )
@@ -266,7 +268,8 @@ def create_app(worker: Worker) -> FastAPI:
 
 
 async def serve() -> None:
-    """The worker and its endpoints on one loop. A Ctrl+C ends the replay in hand, then goes on."""
+    """Воркер и его эндпоинты на одном цикле событий. Ctrl+C
+    завершает повторный прогон в работе, затем всё выключается."""
     settings = get_settings()
     async with open_worker(settings) as worker:
         server = uvicorn.Server(
@@ -274,7 +277,7 @@ async def serve() -> None:
                 create_app(worker),
                 host=settings.app_host,
                 port=settings.shadow_port,
-                # The lines of the server go through the logging configured above.
+                # Строки сервера идут через логирование, настроенное выше.
                 log_config=None,
                 log_level=settings.log_level.lower(),
                 access_log=False,
@@ -282,7 +285,7 @@ async def serve() -> None:
         )
         stop = asyncio.Event()
         running = asyncio.create_task(worker.run(stop))
-        # A loop that died takes its endpoints with it: nothing may answer "ok" on its behalf.
+        # Погибший цикл забирает свои эндпоинты с собой: ничто не вправе отвечать «ok» за него.
         running.add_done_callback(lambda _: setattr(server, "should_exit", True))
         await server.serve()
         stop.set()

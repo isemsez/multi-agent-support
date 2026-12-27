@@ -1,6 +1,7 @@
-"""shadow_runs: the live side of a run is called `live`
+"""shadow_runs: живая сторона прогона называется `live`
 
-`primary` is a word of SQL: every query written by hand against the table had to quote it.
+`primary` — слово языка SQL: каждый написанный вручную
+запрос к таблице должен был заключать его в кавычки.
 
 Revision ID: 0002
 Revises: 0001
@@ -14,7 +15,7 @@ from collections.abc import Sequence
 
 from alembic import op
 
-# revision identifiers, used by Alembic.
+# Идентификаторы ревизий, их использует Alembic.
 revision: str = "0002"
 down_revision: str | Sequence[str] | None = "0001"
 branch_labels: str | Sequence[str] | None = None

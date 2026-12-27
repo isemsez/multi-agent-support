@@ -1,4 +1,4 @@
-"""Mapping of service failures to tool error codes."""
+"""Соответствие сбоев сервисов кодам ошибок инструментов."""
 
 from __future__ import annotations
 

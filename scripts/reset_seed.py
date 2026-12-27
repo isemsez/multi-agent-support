@@ -1,13 +1,13 @@
-"""Returns the mock services to their seed: every order, every refund, no faults — `make seed`.
+"""Возвращает mock-сервисы к их семени: каждый заказ, каждый возврат, без сбоев — `make seed`.
 
     uv run python scripts/reset_seed.py
 
-The services keep what a dialogue did — a refund made stays made, an order cancelled stays
-cancelled — in files under data/mock, from one start to the next. Before a showing, or after a
-rehearsal, this takes them back to what data/seed holds.
+Сервисы помнят, что сделал диалог: сделанный возврат остаётся сделанным, отменённый заказ
+    остаётся отменённым. Это лежит в файлах под data/mock и переживает перезапуск. Перед
+    показом или после репетиции этот скрипт возвращает их к тому, что хранит data/seed.
 
-Needs the mock services running, and the admin token of the environment (`ADMIN_TOKEN` in
-`.env`): the same token the services ask for at their own endpoints.
+Нужны работающие mock-сервисы и токен admin из окружения (`ADMIN_TOKEN`
+    в `.env`): тот же токен, что сервисы требуют на своих эндпоинтах.
 """
 
 from __future__ import annotations
@@ -26,15 +26,15 @@ TIMEOUT = 10.0
 
 
 class Refused(Exception):
-    """A service is away, or would not take the token: nothing was returned to the seed."""
+    """Сервис недоступен или не принял токен: к семени ничего не вернулось."""
 
 
 async def reset(
     settings: Settings, transport: httpx2.AsyncBaseTransport | None = None
 ) -> dict[str, str]:
-    """What each service said when it was returned to its seed.
+    """Что сказал каждый сервис, когда его вернули к семени.
 
-    The faults go first: a service that is failing would not answer the reset.
+    Сначала снимаются сбои: сбоящий сервис не ответил бы на сброс.
     """
     if settings.admin_token is None:
         raise Refused("no admin token is set: put ADMIN_TOKEN into .env")
@@ -44,7 +44,7 @@ async def reset(
     async with httpx2.AsyncClient(timeout=TIMEOUT, transport=transport) as client:
         for name, base in urls.items():
             try:
-                # With chaos switched off on a service there is nothing to clear there (404).
+                # Если у сервиса сбои выключены, там нечего снимать (404).
                 await client.delete(f"{base}/chaos", headers=headers)
                 response = await client.post(f"{base}/admin/reset", headers=headers)
             except httpx2.HTTPError as error:

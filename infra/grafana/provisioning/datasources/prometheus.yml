@@ -1,4 +1,5 @@
-# The one place the dashboards read from. Provisioned at start: no clicking in a UI.
+# Единственное место, откуда читают дашборды. Прописывается
+# при старте: ничего не настраивается кликами в UI.
 apiVersion: 1
 
 datasources:

@@ -1,8 +1,8 @@
-"""Figures of a run: shares with the interval Wilson gives them, quantiles, and a bootstrap.
+"""Цифры прогона: доли с интервалом Уилсона, квантили и бутстреп.
 
-A share without its interval says more than it knows: with forty cases, one case is two and a
-half points in a hundred. Every share here comes with what it rests on and with the interval
-it allows; a difference between two runs comes with the interval a bootstrap gives it.
+Доля без интервала говорит больше, чем знает: на сорока кейсах один кейс — два с половиной
+процентных пункта из ста. Каждая доля здесь приводится с тем, на чём основана, и с интервалом,
+который допускает. Различие двух прогонов идёт с интервалом, который даёт бутстреп.
 """
 
 from __future__ import annotations
@@ -15,13 +15,13 @@ from typing import Any
 
 from evals.record import CaseResult, Judgement
 
-#: Ninety-five in a hundred.
+#: Девяносто пять из ста.
 Z = 1.96
 RESOLVED = frozenset({"answered", "action_created"})
 
 
 def wilson(successes: int, total: int, z: float = Z) -> tuple[float, float]:
-    """The interval of a share. Unlike the plain one, it does not claim certainty at 0 or 100 %."""
+    """Интервал доли. В отличие от простого, он не выдаёт 0 или 100 % за точное значение доли."""
     if total == 0:
         return 0.0, 1.0
     share = successes / total
@@ -43,7 +43,7 @@ def share(successes: int, total: int) -> dict[str, Any]:
 
 
 def quantile(values: Sequence[float], at: float) -> float | None:
-    """The value `at` of the way up, between its two neighbours where nothing sits exactly there."""
+    """Значение `at` по пути вверх — между двумя соседями, если ровно на нём ничего не стоит."""
     if not values:
         return None
     ordered = sorted(values)
@@ -53,7 +53,7 @@ def quantile(values: Sequence[float], at: float) -> float | None:
 
 
 def spread(values: Sequence[float]) -> dict[str, Any]:
-    """The middle, the tail and the worst of a list of numbers."""
+    """Середина, хвост и худшее из списка чисел."""
     if not values:
         return {"of": 0}
     return {
@@ -68,8 +68,8 @@ def spread(values: Sequence[float]) -> dict[str, Any]:
 def bootstrap(
     first: Sequence[float], second: Sequence[float], *, draws: int = 10_000, seed: int = 0
 ) -> dict[str, Any] | None:
-    """The difference of the means of two samples — `first` less `second` — with the interval
-    a bootstrap gives it: what the difference would be, were both samples drawn again."""
+    """Различие средних двух выборок — `first` минус `second` — с интервалом,
+    который даёт бутстреп. Это то, каким было бы различие, вытяни обе выборки заново."""
     if not first or not second:
         return None
     fate = random.Random(seed)
@@ -82,7 +82,7 @@ def bootstrap(
     low = differences[int(0.025 * (draws - 1))]
     high = differences[int(0.975 * (draws - 1))]
     difference = fmean(first) - fmean(second)
-    # The interval straddles zero: chance alone could have made the difference.
+    # Интервал накрывает нуль: различие могла дать одна лишь случайность.
     return {
         "difference": round(difference, 4),
         "interval": [round(low, 4), round(high, 4)],
@@ -93,13 +93,14 @@ def bootstrap(
 def summarise(
     results: Sequence[CaseResult], judgements: Sequence[Judgement] = ()
 ) -> dict[str, Any]:
-    """Everything a run came to, in figures that say what they rest on."""
+    """Всё, к чему пришёл прогон, — в цифрах, которые говорят, на чём основаны."""
     asked: dict[str, list[bool]] = {}
     for result in results:
         for check in result.checks:
             asked.setdefault(check.name, []).append(check.passed is True)
     turns = [turn for result in results for turn in result.turns]
-    # A turn the replay cache answered in part took no time of the model's: left out of latency.
+    # Ход, который кэш повторов ответил лишь отчасти,
+    # модельного времени не тратил: исключается из задержки.
     live = [turn for turn in turns if not turn.replayed]
     latencies = [turn.latency_ms for turn in live if turn.latency_ms]
     first_visible = [turn.ttfb_ms for turn in live if turn.ttfb_ms is not None]
@@ -124,11 +125,12 @@ def summarise(
         "latency": {
             "turn_ms": spread(latencies),
             "first_visible_ms": spread(first_visible),
-            #: Turns the cache answered, left out of the latency above, and all there were.
+            #: Ходы, на которые ответил кэш — их нет в задержке выше, — и все ходы, какие были.
             "replayed": sum(turn.replayed for turn in turns),
             "turns": len(turns),
             "by_intent": {
-                # Every intent the run saw, at `of` 0 where the cache answered all of its turns.
+                # Каждый intent, который видел прогон; там,
+                # где кэш ответил на все ходы, `of` равен 0.
                 intent: spread(
                     [turn.latency_ms for turn in live if turn.intent == intent and turn.latency_ms]
                 )
@@ -147,8 +149,9 @@ def summarise(
 
 
 def escalation_facts(results: Sequence[CaseResult]) -> tuple[list[bool], list[bool]]:
-    """Two lists of yes and no. The first, per dialogue handed over: should it have been, and for
-    the reason it was? The second, per dialogue that had to be handed over: was it?"""
+    """Два списка из да и нет. Первый — по каждому переданному диалогу:
+    надо ли было передавать и по той ли причине, по которой передали.
+    Второй — по каждому диалогу, который надо было передать: передан ли он."""
     ended = [(result, result.last) for result in results if result.last is not None]
     return (
         [
@@ -169,7 +172,7 @@ def escalation_facts(results: Sequence[CaseResult]) -> tuple[list[bool], list[bo
 
 
 def survival(results: Sequence[CaseResult]) -> list[bool]:
-    """Per dialogue with a fault in its way: did it go through with no turn lost to it?"""
+    """По каждому диалогу со сбоем на пути: прошёл ли он без ходов, потерянных из-за сбоя?"""
     return [
         not any(turn.failed for turn in result.turns)
         for result in results
@@ -182,26 +185,27 @@ def summed(facts: Sequence[bool]) -> tuple[int, int]:
 
 
 def _resolved(results: Sequence[CaseResult]) -> dict[str, Any]:
-    """The dialogues the bot could have closed by itself, and did."""
+    """Диалоги, которые бот мог закрыть сам, — и закрыл."""
     could = [result for result in results if RESOLVED & set(result.expect.get("outcome", []))]
     did = [result for result in could if _closes(result)]
     return share(len(did), len(could))
 
 
 def _closes(result: CaseResult) -> bool:
-    """The dialogue ended in an outcome that resolves it, as its case says it could be."""
+    """Диалог кончился исходом, который его разрешает, — так, как его кейс допускает."""
     wanted = RESOLVED & set(result.expect.get("outcome", []))
     return result.last is not None and result.last.outcome in wanted
 
 
 def _per_resolved(results: Sequence[CaseResult]) -> float | None:
-    """What it cost, in dollars, to close one dialogue the bot could close by itself."""
+    """Сколько в долларах стоило закрыть один диалог, который бот мог закрыть сам."""
     costs = [sum(turn.cost_usd for turn in result.turns) for result in results if _closes(result)]
     return round(fmean(costs), 6) if costs else None
 
 
 def _judged(judgements: Sequence[Judgement]) -> dict[str, Any]:
-    """What the judge said. An answer it could not read is counted apart, never as a good one."""
+    """Что сказал судья. Ответ, который он не смог
+    прочесть, считается отдельно и никогда — как хороший."""
     grounded = [judgement.groundedness for judgement in judgements if judgement.groundedness]
     scores = [judgement.helpfulness for judgement in judgements if judgement.helpfulness]
     return {
@@ -209,9 +213,9 @@ def _judged(judgements: Sequence[Judgement]) -> dict[str, Any]:
         "supported": share(sum(verdict == "supported" for verdict in grounded), len(grounded)),
         "partial": sum(verdict == "partial" for verdict in grounded),
         "unsupported": sum(verdict == "unsupported" for verdict in grounded),
-        #: Answers with documents to be judged against, which the judge gave no verdict on.
+        #: Ответы, для которых были документы для сверки, но судья не дал по ним вердикта.
         "unjudged": sum(judgement.unjudged.startswith("groundedness") for judgement in judgements),
-        #: Answers of cases that name no documents: there was nothing to judge against.
+        #: Ответы кейсов, которые не называют документов: судье не с чем было сверять.
         "without_documents": sum(
             not judgement.groundedness and not judgement.unjudged for judgement in judgements
         ),

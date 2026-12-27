@@ -1,7 +1,7 @@
-"""Export the OpenAPI documents of the mock services and generate their typed clients.
+"""Экспортировать OpenAPI-документы mock-сервисов и сгенерировать их типизированные клиенты.
 
-Run after changing a mock service contract: `make clients`.
-The documents land in contracts/, the clients in app/integrations/clients/.
+Запускайте после изменения контракта mock-сервиса: `make clients`.
+Документы ложатся в contracts/, клиенты — в app/integrations/clients/.
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ def main() -> int:
         CONTRACTS.mkdir(parents=True, exist_ok=True)
         CLIENTS.mkdir(parents=True, exist_ok=True)
 
-        # The generator formats its output with ruff from PATH.
+        # Генератор форматирует результат с помощью ruff из PATH.
         env = dict(os.environ)
         env["PATH"] = f"{Path(sys.executable).parent}{os.pathsep}{env.get('PATH', '')}"
 

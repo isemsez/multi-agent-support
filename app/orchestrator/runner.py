@@ -1,4 +1,4 @@
-"""Runs one turn: new scenario or resume, the rules that need no model, the stream, the record."""
+"""Проводит один ход: новый сценарий или возобновление, правила без модели, поток, запись."""
 
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ from app.state.repositories import NewMessage, NotFound, TurnRecord
 log = structlog.get_logger(__name__)
 
 SCENARIO_ID_LENGTH = 12
-#: What the kind of a question says the turn waits for.
+#: Чего ход ждёт по типу вопроса.
 ASKS: dict[str, Waiting] = {
     "confirmation": "confirmation",
     "human_approval": "operator",
@@ -61,20 +61,20 @@ ASKS: dict[str, Waiting] = {
 
 
 class StaleScenario(Exception):
-    """The paused scenario was written by another version of the graph; it cannot be resumed."""
+    """Приостановленный сценарий записан другой версией графа; возобновить его нельзя."""
 
 
 class Diverged(Exception):
-    """A turn cannot be replayed: the scenario of this release is not where the live one was."""
+    """Ход нельзя повторить: сценарий этого релиза не там, где стоял живой."""
 
 
 @dataclass(frozen=True, slots=True)
 class Paused:
-    """An open scenario. It waits for an answer to its question, or for a slot the text may hold."""
+    """Открытый сценарий. Ждёт ответа на свой вопрос или слота, который может оказаться в тексте."""
 
     scenario_id: str
     question: Question | None
-    #: What the interface shows of it: the stage, the intent, the slots known so far.
+    #: Что интерфейс показывает о нём: этап, intent, известные к этому моменту слоты.
     status: str
     intent: str | None
     slots: dict[str, Any]
@@ -82,8 +82,8 @@ class Paused:
 
 class Orchestrator:
     def __init__(self, runtime: Runtime, checkpointer: Any, *, namespace: str = "") -> None:
-        """`namespace` tells the threads of this orchestrator from those of the live dialogues:
-        a replay keeps its checkpoints apart from the ones the customers' turns are resumed from."""
+        """`namespace` отличает потоки этого оркестратора от потоков живых диалогов: повторный
+        прогон держит свои чекпоинты отдельно от тех, с которых возобновляются ходы клиентов."""
         self.rt = runtime
         self._checkpointer = checkpointer
         self.namespace = namespace
@@ -94,17 +94,18 @@ class Orchestrator:
         return f"{conversation_id}:{scenario_id}"
 
     def thread(self, conversation_id: UUID, scenario_id: str) -> str:
-        """The thread of a scenario as this orchestrator knows it."""
+        """Поток сценария, как его знает этот оркестратор."""
         return f"{self.namespace}{self.thread_id(str(conversation_id), scenario_id)}"
 
     async def drop(self, thread: str) -> None:
-        """Forget a thread: what it held is gone."""
+        """Забыть поток: всё, что он хранил, исчезает."""
         await self._checkpointer.adelete_thread(thread)
 
-    # --- What a conversation has open ---
+    # --- Что открыто у диалога ---
 
     async def open_scenario(self, conversation: Conversation) -> Paused | None:
-        """The scenario the conversation has open; a finished leftover is closed here."""
+        """Сценарий, который диалог держит открытым;
+        если остался завершённый, он закрывается здесь."""
         scenario_id = conversation.current_scenario_id
         if scenario_id is None:
             return None
@@ -116,9 +117,9 @@ class Orchestrator:
     async def _open(
         self, conversation_id: UUID, scenario_id: str, *, nothing_is_none: bool = False
     ) -> Paused | None:
-        """`nothing_is_none`: a thread that holds nothing is a scenario that is over, which is
-        what it means for a replay. For a live conversation it is an open scenario without its
-        checkpoint, and that is an error."""
+        """`nothing_is_none`: пустой поток — это сценарий, который
+        закончился; повторный прогон так его и понимает. Для живого
+        диалога это открытый сценарий без своего чекпоинта, и это ошибка."""
         config = self._config(conversation_id, scenario_id)
         snapshot = await self.graph.aget_state(config)
         values: dict[str, Any] = snapshot.values
@@ -140,12 +141,12 @@ class Orchestrator:
         return Paused(scenario_id, None, scenario.status, scenario.intent, known)
 
     async def pending_question(self, conversation: Conversation) -> Question | None:
-        """What the open scenario waits for; `None` when it is not paused on a question."""
+        """Чего ждёт открытый сценарий; `None`, если он не стоит на вопросе."""
         paused = await self.open_scenario(conversation)
         return paused.question if paused is not None else None
 
     async def reset(self, conversation: Conversation) -> bool:
-        """Close the open scenario: its checkpoints go, a pending approval is withdrawn."""
+        """Закрыть открытый сценарий: его чекпоинты удаляются, ожидающее одобрение отзывается."""
         scenario_id = conversation.current_scenario_id
         if scenario_id is None:
             return False
@@ -155,7 +156,7 @@ class Orchestrator:
         await self.rt.store.set_scenario(conversation.id, None)
         return True
 
-    # --- Turns ---
+    # --- Ходы ---
 
     async def run(
         self,
@@ -165,9 +166,9 @@ class Orchestrator:
         release: Release,
         fresh: bool = False,
     ) -> AsyncIterator[Event]:
-        """One customer message: a new scenario, its next turn, or an answer to its question.
+        """Одно сообщение клиента: новый сценарий, его следующий ход или ответ на его вопрос.
 
-        `fresh` leaves the earlier history out of the context, as after a long silence.
+        `fresh` не включает прежнюю историю в контекст — как после долгого молчания.
         """
         turn = self._turn(conversation, text)
         session = Session(
@@ -199,8 +200,8 @@ class Orchestrator:
             return
 
         graph_input: Any
-        # What goes into the graph, kept as it is decided: whoever hears of the finished turn
-        # can run it again.
+        # Что входит в граф, хранится в том виде, в каком решено:
+        # кто узнает о завершённом ходе, сможет провести его снова.
         live: TurnInput
         if paused is None:
             scenario_id = uuid4().hex[:SCENARIO_ID_LENGTH]
@@ -212,12 +213,14 @@ class Orchestrator:
             scenario_id = paused.scenario_id
             session = session.model_copy(update={"scenario_id": scenario_id})
             if paused.question is None:
-                # The scenario stopped to ask for a slot; the turn goes on in its own thread.
+                # Сценарий остановился, чтобы спросить слот;
+                # ход продолжается в его собственном потоке.
                 graph_input = continued_state(session, release, turn)
                 live = TurnInput(kind="slot", session=session, turn=kept)
             else:
                 if has_card_number(text):
-                    # Nothing enters the paused scenario; the bot asks again and keeps waiting.
+                    # В приостановленный сценарий ничего не
+                    # входит; бот спрашивает ещё раз и ждёт дальше.
                     await self._record(
                         conversation,
                         scenario_id=scenario_id,
@@ -237,7 +240,7 @@ class Orchestrator:
                     resume=reply,
                     update={
                         "turn": turn,
-                        # The variant as it is now, so that a rollback reaches paused turns too.
+                        # Вариант в его нынешнем виде, чтобы откат доставал и приостановленные ходы.
                         "release": release,
                         "messages": [HistoryMessage(role="user", content=turn.redacted_text)],
                         "result": TurnResult(),
@@ -263,11 +266,11 @@ class Orchestrator:
             yield event
 
     async def replay(self, done: TurnDone, *, release: Release) -> AsyncIterator[Event]:
-        """A customer turn that has run, run again as another release would handle it.
+        """Ход клиента, который уже выполнен, проводится снова так, как его вёл бы другой релиз.
 
-        The same message with the same dialogue before it, in the threads of this orchestrator.
-        It goes on only where the scenario of this release waits as the live one did: after the
-        first difference the two are no longer the same dialogue, and `Diverged` says so.
+        То же сообщение с тем же предшествующим диалогом, в потоках этого оркестратора. Повторный
+        прогон продолжается только там, где сценарий этого релиза ждёт так же, как ждал живой.
+        После первого различия диалоги больше не совпадают, и `Diverged` об этом сообщает.
         """
         if not self.rt.tools.dry_run or self.rt.store.keeps_writes:
             raise RuntimeError("a replay needs tools in dry run and a store that keeps nothing")
@@ -299,7 +302,8 @@ class Orchestrator:
                         "result": TurnResult(),
                     },
                 )
-        # The conversation as the turn saw it: a row that was never loaded and is never saved.
+        # Диалог так, каким его видел ход: строка, которую
+        # никогда не загружали и никогда не сохранят.
         conversation = Conversation(
             id=conversation_id,
             user_id=session.user_id,
@@ -330,7 +334,7 @@ class Orchestrator:
         note: str | None,
         release: Release,
     ) -> AsyncIterator[Event]:
-        """Continue a scenario paused at an operator approval with the operator's decision."""
+        """Продолжить сценарий, который остановился на одобрении оператора, передав его решение."""
         approval = await self.rt.store.approval(approval_id)
         if approval is None:
             raise NotFound(f"approval {approval_id} does not exist")
@@ -352,7 +356,7 @@ class Orchestrator:
         ):
             yield event
 
-    # --- Internals ---
+    # --- Внутренности ---
 
     async def _drive(
         self,
@@ -366,12 +370,13 @@ class Orchestrator:
         live: TurnInput | None,
         from_customer: bool,
     ) -> AsyncIterator[Event]:
-        """One pass of the graph as a trace and a log context; `_pass` does the work."""
+        """Один проход графа как трейс и контекст лога; работу делает `_pass`."""
         conversation_id = str(conversation.id)
         bind_contextvars(conversation_id=conversation_id, turn=turn.number, scenario_id=scenario_id)
         try:
             with (
-                # Every model call, by whichever client, ends up as a span of this turn.
+                # Каждый вызов модели, из какого бы клиента
+                # он ни пришёл, становится спаном этого хода.
                 call_budget(
                     self.rt.settings.limits.max_llm_calls_per_turn, on_call=self.rt.obs.llm
                 ) as ledger,
@@ -382,7 +387,7 @@ class Orchestrator:
                     variant=release.variant,
                 ) as span,
             ):
-                # The lines of the turn name its trace, whatever carries them.
+                # Строки хода называют его трейс, что бы их ни переносило.
                 bind_contextvars(trace_id=current_trace_id())
                 async for event in self._pass(
                     conversation,
@@ -414,20 +419,20 @@ class Orchestrator:
         *,
         from_customer: bool,
     ) -> AsyncIterator[Event]:
-        """The pass itself: the stream, the record of the turn, its counters."""
+        """Сам проход: поток, запись хода, его счётчики."""
         started = perf_counter()
         first_visible: float | None = None
         question: Question | None = None
         failed = False
         tool_errors = 0
-        # What the services answered the reads of the turn, for whoever runs it again.
+        # Что сервисы ответили на чтения хода — для того, кто проведёт его снова.
         with record_reads() as reads:
             try:
                 async for mode, chunk in self.graph.astream(
                     graph_input, config, stream_mode=["custom", "updates"]
                 ):
                     if mode == "custom":
-                        # What a node wrote to the stream, as it wrote it: a type and its fields.
+                        # Что узел записал в поток, в том виде, как записал: тип и его поля.
                         data = dict(cast(dict[str, Any], chunk))
                         kind = cast(EventType, data.pop("type"))
                         if kind == "tool" and data["status"] == "error":
@@ -441,10 +446,10 @@ class Orchestrator:
                                 question = Question.model_validate(pending.value)
                                 yield Event("question", question.model_dump())
             except AssertionError:
-                # An unscripted model call in a test must fail that test, not end the dialogue.
+                # Незапланированный вызов модели в тесте должен уронить тест, а не оборвать диалог.
                 raise
             except Exception:
-                # The dialogue must survive anything a node can throw.
+                # Диалог должен пережить всё, что узел может бросить.
                 failed = True
                 log.exception("turn.failed")
         if live is not None:
@@ -460,7 +465,7 @@ class Orchestrator:
         else:
             result = state.get("result") or TurnResult()
             if question is not None:
-                # The turn ends with a question; its text is the record of what was shown.
+                # Ход заканчивается вопросом; его текст — запись того, что показали.
                 outcome: Outcome = (
                     "fallback" if question.kind == "failure_choice" else "awaiting_input"
                 )
@@ -469,7 +474,7 @@ class Orchestrator:
                 if first_visible is None:
                     first_visible = perf_counter()
             elif result.outcome == "awaiting_input":
-                # A slot is missing: the turn ends with the question about it.
+                # Не хватает слота: ход заканчивается вопросом о нём.
                 waiting = "slot"
         closed = failed or scenario.status in TERMINAL_STATUSES
         messages: list[NewMessage] = []
@@ -483,7 +488,7 @@ class Orchestrator:
 
         router: RouterResult | None = state.get("router")
         escalation: Escalation | None = state.get("escalation")
-        # The unclear streak only grows while the request stays unrecognised.
+        # Серия неясных растёт, только пока запрос остаётся нераспознанным.
         unclear = state["turn"].unclear_streak if scenario.intent == "other" else 0
         record = TurnRecord(
             conversation_id=conversation.id,
@@ -493,7 +498,7 @@ class Orchestrator:
             outcome=result.outcome,
             latency_ms=_ms(perf_counter() - started),
             messages=messages,
-            # The scenario's intent: an answer to a slot question belongs to its request.
+            # intent сценария: ответ на вопрос о слоте принадлежит его запросу.
             intent=(scenario.intent or router.intent) if router else None,
             escalation_reason=(
                 escalation.reason
@@ -540,7 +545,7 @@ class Orchestrator:
             escalation_reason=record.escalation_reason,
             cost_usd=float(record.cost_usd),
         )
-        # The answer and what the turn came to; a turn that failed says so on its span.
+        # Ответ и итог хода; неудавшийся ход говорит об этом на своём спане.
         show(span, text=result.text, output=True)
         mark(
             span,
@@ -588,7 +593,7 @@ class Orchestrator:
         )
 
     async def _reply(self, question: Question, text: str) -> dict[str, Any]:
-        """What the paused node hears. The rules without a model decide before it is asked."""
+        """Что слышит приостановленный узел. Правила без модели решают раньше, чем его спросят."""
         human, withdrawal = wants_human(text), withdraws(text)
         if question.kind == "confirmation":
             return {
@@ -596,8 +601,8 @@ class Orchestrator:
                 "text": text,
             }
         if question.kind == "failure_choice":
-            # The three ways the question offered, by their words in whatever form they come;
-            # anything else asks for the repeat.
+            # Три пути, которые предложил вопрос, распознаются по
+            # их словам в любой форме; всё остальное просит повтор.
             way = (
                 "escalate"
                 if human
@@ -647,7 +652,7 @@ class Orchestrator:
         messages: list[NewMessage],
         closed: bool,
     ) -> None:
-        """A turn that never entered the graph: nothing was spent and nothing was routed."""
+        """Ход, который так и не вошёл в граф: ничего не потрачено и ничего не направлено."""
         await self.rt.store.record_turn(
             TurnRecord(
                 conversation_id=conversation.id,

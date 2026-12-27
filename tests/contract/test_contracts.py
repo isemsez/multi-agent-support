@@ -1,8 +1,8 @@
-"""Property-based contract tests: generated requests against each service's OpenAPI document.
+"""Контрактные тесты на свойствах: сгенерированные запросы против документа OpenAPI каждого сервиса.
 
-Each test mixes schema-generated input with valid seeded identifiers, so the checks reach the
-success paths as well as the error paths. A case fails when the service answers 5xx or with a
-body that does not match the documented response schema.
+Каждый тест смешивает вход из схемы с валидными идентификаторами из семян, поэтому
+проверки доходят и до путей успеха, и до путей ошибок. Кейс проваливается, когда
+сервис отвечает 5xx или телом, не совпадающим с задокументированной схемой ответа.
 """
 
 from __future__ import annotations

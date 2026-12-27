@@ -1,4 +1,4 @@
-"""orders-service: lookup, cancellation, idempotency, chaos, admin endpoints."""
+"""orders-service: поиск, отмена, идемпотентность, сбои, admin-эндпоинты."""
 
 from __future__ import annotations
 
@@ -157,7 +157,7 @@ async def test_chaos_timeout_then_retry_replays(mock_apps: MockApps) -> None:
             json={"rules": [{"target": "cancel_order", "mode": "timeout", "times": 1}]},
             headers={"X-Admin-Token": ADMIN_TOKEN},
         )
-        # The first call completes after the injected delay; the retry gets the stored response.
+        # Первый вызов завершается после сработавшей задержки; повтор получает сохранённый ответ.
         first = await client.post("/orders/ORD-1003/cancel", json={}, headers=headers)
         second = await client.post("/orders/ORD-1003/cancel", json={}, headers=headers)
 

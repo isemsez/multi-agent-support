@@ -1,4 +1,4 @@
-"""The figures of a run: intervals that say what they rest on, and a bootstrap for differences."""
+"""Цифры прогона: интервалы, которые говорят, на чём стоят цифры, и бутстреп для различий."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from tests.evals.helpers import judged, six
 
 def test_an_interval_never_claims_certainty_at_the_edges() -> None:
     assert wilson(0, 0) == (0.0, 1.0)
-    # All of a hundred passed: the interval still leaves room for less than everything.
+    # Все сто прошли: интервал всё равно оставляет место для меньшего.
     low, high = wilson(100, 100)
     assert (low, high) == (pytest.approx(0.963, abs=0.001), pytest.approx(1.0))
     assert wilson(0, 10)[1] > 0.14
@@ -46,15 +46,15 @@ def test_the_bootstrap_tells_a_difference_from_noise() -> None:
     low, high = clear["interval"]
     assert 0 < low < 0.7 < high
 
-    # The same numbers the other way round: the sign follows the order of the samples.
+    # Те же числа наоборот: знак следует за порядком выборок.
     back = bootstrap([1.0] + [0.0] * 9, [1.0] * 8 + [0.0] * 2)
     assert back is not None and back["difference"] == -0.7
 
-    # Half against half: whatever the resampling, the two are not told apart.
+    # Половина против половины: как ни перебирай, их не различить.
     noise = bootstrap([1.0, 0.0] * 5, [0.0, 1.0] * 5)
     assert noise is not None and (noise["difference"], noise["sure"]) == (0.0, False)
 
-    # Too little to say anything: the interval holds everything.
+    # Слишком мало, чтобы судить: интервал накрывает всё.
     few = bootstrap([1.0, 0.0], [1.0, 0.0])
     assert few is not None and few["sure"] is False
     assert bootstrap([], [1.0]) is None
@@ -69,7 +69,7 @@ def test_the_bootstrap_is_the_same_every_time_it_is_asked() -> None:
 def test_figures_say_what_they_rest_on() -> None:
     figures = summarise(six())
     assert figures["cases"] == share(4, 6)
-    # A dialogue with a fault in its way passes on its outcome; surviving is counted apart.
+    # Диалог со сбоем на пути проходит по своему исходу; выживание считается отдельно.
     assert figures["by_family"] == {
         "cancel": share(0, 1),
         "faq": share(2, 2),
@@ -77,11 +77,11 @@ def test_figures_say_what_they_rest_on() -> None:
         "refund": share(2, 2),
     }
     assert figures["checks"]["outcome"] == share(4, 6)
-    # Of two handed over, one rightly; of two that had to be, one was.
+    # Из двух передач оператору одна по делу; из двух нужных передач состоялась одна.
     assert figures["escalation"] == {"precision": share(1, 2), "recall": share(1, 2)}
-    # Four the bot could have closed by itself — the fifth had to be handed over; three were.
+    # Четыре диалога бот мог закрыть сам — пятый пришлось передать оператору; закрыто три.
     assert figures["resolved"] == share(3, 4)
-    # Two dialogues had a fault in their way; one went through without a lost turn.
+    # Два диалога встретили на пути сбой; один прошёл без потерянного хода.
     assert figures["survived"] == share(1, 2)
     assert survival(six()) == [True, False]
     assert figures["cost"] == {
@@ -99,7 +99,7 @@ def test_figures_say_what_they_rest_on() -> None:
 
 
 def test_a_turn_the_cache_answered_is_left_out_of_the_latency_and_counted() -> None:
-    """The replay cache answers in no time: a turn it answered would flatter the latency."""
+    """Кэш повторов отвечает мгновенно: ход, который он ответил, приукрасил бы задержку."""
     results = six()
     results[0].turns[0].cached_calls = 2
     results[5].turns[0].cached_calls = 1
@@ -108,10 +108,10 @@ def test_a_turn_the_cache_answered_is_left_out_of_the_latency_and_counted() -> N
 
     latency = figures["latency"]
     assert (latency["turn_ms"]["of"], latency["first_visible_ms"]["of"]) == (4, 4)
-    # Both turns to the knowledge base were answered from the cache: nothing is left to time.
+    # На оба хода в базу знаний ответ пришёл из кэша: замерять время нечего.
     assert latency["by_intent"]["faq"] == {"of": 0}
     assert (latency["replayed"], latency["turns"]) == (2, 6)
-    # What they cost when they were recorded is still what they cost.
+    # Сколько вызовы стоили при записи, столько и стоят.
     assert (figures["cost"]["total_usd"], figures["cost"]["cached_calls"]) == (0.06, 3)
 
 

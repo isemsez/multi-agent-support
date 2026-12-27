@@ -1,24 +1,24 @@
-# Release variants: what a conversation is given for the whole dialogue.
+# Релизные варианты: что выдаётся диалогу на весь диалог.
 #
-# A variant is chosen for a conversation when it is created, by its share of the traffic (the
-# flag `candidate`, see GET /admin/flags), and it is never edited in place: a change is a new
-# variant, so there is always something to roll back to. `stable` must be there: it is where a
-# dialogue of a rolled-back variant goes from its next turn.
+# Вариант достаётся диалогу при его создании, по доле трафика варианта (флаг
+# `candidate`, см. GET /admin/flags). Вариант никогда не правится на месте:
+# изменение — это новый вариант, так что откатываться всегда есть на что. `stable`
+# обязан присутствовать: именно туда с очередного хода уходит диалог отката.
 #
-#   prompts                   prompt id and the version it runs at; a prompt not named runs at
-#                             its latest version. `stable` names them all, and the flag `prompts`
-#                             may move them: that is the rollback of a prompt.
-#   models                    role and the model behind it, by a name of the settings:
+#   prompts                   идентификатор промпта и версия, на которой он работает; промпт, которого
+#                             здесь нет, работает на последней версии. `stable` называет их все,
+#                             и флаг `prompts` может их сдвинуть: это откат промпта.
+#   models                    роль и модель за ней, именем из настроек:
 #                             small (MODEL_SMALL), large (MODEL_LARGE), local (LOCAL_SMALL_MODEL)
-#   rag_mode                  hybrid: vector and full text; vector: vectors only
-#   min_relevance             below this the knowledge base counts as having nothing
-#   qa_mode                   strict: the answer is checked before the customer sees it;
-#                             stream: it is typed out at once and stopped if the check fails
-#   human_approval_required   an irreversible action waits for an operator's decision
+#   rag_mode                  hybrid: векторы и полнотекстовый поиск; vector: только векторы
+#   min_relevance             ниже этого считается, что в базе знаний ничего нет
+#   qa_mode                   strict: ответ проверяется до того, как клиент его увидит;
+#                             stream: ответ печатается сразу и останавливается, если проверка не прошла
+#   human_approval_required   необратимое действие ждёт решения оператора
 variants:
   stable:
-    # The versions are pinned on purpose: a new version of a prompt goes live only when it is
-    # named here, or pinned by the flag `prompts`, never by being added to the repository.
+    # Версии закреплены намеренно: новая версия промпта вступает в силу, только когда
+    # названа здесь или закреплена флагом `prompts`, а не когда её добавили в репозиторий.
     prompts:
       action.extract_slots: 1
       action.read_confirmation: 1
@@ -31,9 +31,9 @@ variants:
     human_approval_required: false
 
   candidate:
-    # A new release acts stricter than the one it would replace: nothing irreversible without
-    # an operator, and a higher bar for what counts as a relevant document. The answer is
-    # asked to lead with the point itself.
+    # Новый релиз действует строже того, который заменит: ничего
+    # необратимого без оператора и более высокая планка для того, что
+    # считается релевантным документом. Ответ просят начинать с самой сути.
     human_approval_required: true
     min_relevance: 0.6
     prompts:

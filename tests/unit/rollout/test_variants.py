@@ -1,4 +1,4 @@
-"""Release variants: the file as shipped, the share of the traffic, what a variant may name."""
+"""Релизные варианты: файл в том виде, как поставляется, доля трафика, что может назвать вариант."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from app.state.repositories import Store
 
 @pytest.fixture
 async def runtime() -> AsyncIterator[Runtime]:
-    """A runtime over the prompts and the settings as they are shipped."""
+    """Рантайм над промптами и настройками в том виде, как они поставляются."""
     tools = SupportTools("http://localhost:8001", "http://localhost:8002")
     db = Database.connect("postgresql+psycopg://u:p@localhost:5432/unused")
     yield Runtime(
@@ -46,7 +46,7 @@ def test_the_shipped_variants_can_all_run_a_turn(runtime: Runtime) -> None:
 
 
 def test_stable_pins_every_prompt_that_has_several_versions() -> None:
-    """A version added to the repository must not go live on its own."""
+    """Версия, добавленная в репозиторий, не должна сама становиться действующей."""
     prompts = PromptRegistry()
     stable = Variants.load().release(STABLE).prompts
 
@@ -71,7 +71,7 @@ def test_the_versions_a_flag_pins_are_laid_over_the_variant() -> None:
 
     assert release.variant == STABLE
     assert release.prompts["knowledge.answer"] == 2
-    # What the flag does not name stays where the variant put it.
+    # Чего флаг не называет, остаётся там, куда положил вариант.
     assert release.prompts["router.classify"] == 1
 
 
@@ -116,7 +116,7 @@ def test_the_share_is_fixed_by_the_id_and_spreads_evenly_over_a_hundred() -> Non
 
     assert shares == [share(conversation_id) for conversation_id in ids]
     counted = [shares.count(bucket) for bucket in range(100)]
-    # Chi-square over the hundred buckets: 50 expected in each. Below 149 the spread is what
-    # chance gives with a probability of 0.999; a lopsided share, or a missing bucket, is not.
+    # Хи-квадрат по ста бакетам: в каждом ожидается 50. Разброс ниже 149 — то, что
+    # даёт случай с вероятностью 0.999; перекошенная доля или пустой бакет — нет.
     evenness = sum((count - 50) ** 2 / 50 for count in counted)
     assert evenness < 149

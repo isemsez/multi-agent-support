@@ -1,4 +1,4 @@
-/* The chat page: one dialogue at a time, answered as a stream of events. */
+/* Страница чата: один диалог за раз, ответы приходят потоком событий. */
 
 "use strict";
 
@@ -40,7 +40,7 @@ const OUTCOMES = {
   blocked: "сообщение заблокировано",
 };
 
-/* What the buttons of a question send, in words the rules read without a model. */
+/* Что отправляют кнопки вопроса, — словами, которые правила читают без модели. */
 const ANSWERS = {
   confirm: "Да, подтверждаю",
   decline: "Нет, отмените действие",
@@ -67,7 +67,7 @@ const elements = {
 
 let conversationId = null;
 let customer = null;
-/* The question that still stands, if any: what the bot is waiting to hear. */
+/* Вопрос, который ещё стоит, если он есть: ответ, которого ждёт бот. */
 let waiting = null;
 let pollTimer = null;
 
@@ -77,7 +77,7 @@ function currentCustomer() {
   return localStorage.getItem("support.customer") || CUSTOMERS[0][0];
 }
 
-// --- The wire ---
+// --- Обмен с сервером ---
 
 function parseBlock(block) {
   let name = "message";
@@ -86,7 +86,7 @@ function parseBlock(block) {
     if (line.startsWith("event: ")) name = line.slice(7);
     else if (line.startsWith("data: ")) data.push(line.slice(6));
   }
-  /* Comment lines, such as the keep-alive one, carry no data and are not events. */
+  /* Строки-комментарии, например keep-alive, не несут данных и событиями не считаются. */
   return data.length ? { event: name, data: JSON.parse(data.join("\n")) } : null;
 }
 
@@ -119,7 +119,7 @@ async function request(path, options = {}) {
   return response;
 }
 
-// --- One turn ---
+// --- Один ход ---
 
 async function send(text) {
   if (!conversationId || !text.trim()) return;
@@ -180,7 +180,7 @@ function showMessage(live, data) {
   }
 }
 
-// --- What the page shows ---
+// --- Что показывает страница ---
 
 function addBubble(role, text, extra = "") {
   const bubble = document.createElement("div");
@@ -259,15 +259,15 @@ function showTool(data) {
   elements.steps.append(row);
 }
 
-/* The two ends of a row are elements, so that the style can keep them apart. */
+/* Оба конца строки — элементы, чтобы стиль мог их различать. */
 function span(text) {
   const element = document.createElement("span");
   element.textContent = String(text);
   return element;
 }
 
-/* What the turn cost, in roubles. A server started before it said roubles answers in dollars
-   alone, and is read as such. */
+/* Сколько стоил ход, в рублях. Сервер, запущенный до появления рублей
+   в ответах, отвечает одними долларами, и читают его именно так. */
 function cost(data) {
   if (data.cost_rub !== undefined) return rubles(data.cost_rub);
   return data.cost_usd ? `$${Number(data.cost_usd).toFixed(5)}` : "$0";
@@ -292,7 +292,7 @@ function showSummary(data) {
   );
 }
 
-// --- The question that stands ---
+// --- Вопрос, который стоит ---
 
 function showQuestion(data) {
   addBubble("bot", data.text, "question");
@@ -319,7 +319,7 @@ function hideQuestion() {
   elements.question.classList.add("hidden");
 }
 
-// --- The dialogue as a whole ---
+// --- Диалог целиком ---
 
 function render(state) {
   elements.messages.replaceChildren();
@@ -344,7 +344,7 @@ async function refresh() {
   schedulePoll();
 }
 
-/* While an operator is deciding, the answer arrives with no stream of its own. */
+/* Пока оператор решает, ответ приходит без собственного потока событий. */
 function schedulePoll() {
   clearTimeout(pollTimer);
   if (!waiting || waiting.kind !== "human_approval") return;
@@ -377,7 +377,7 @@ async function openDialogue(create) {
   try {
     await refresh();
   } catch (error) {
-    /* A dialogue that is gone, or a service that is away: say so and keep the page usable. */
+    /* Диалог исчез или сервис недоступен: сказать об этом и оставить страницу рабочей. */
     if (error.message.includes("не найден")) {
       localStorage.removeItem(key);
       return openDialogue(true);
@@ -387,7 +387,7 @@ async function openDialogue(create) {
   }
 }
 
-// --- Start ---
+// --- Запуск ---
 
 for (const [id, name] of CUSTOMERS) {
   const option = document.createElement("option");

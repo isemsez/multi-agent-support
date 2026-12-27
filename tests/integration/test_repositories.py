@@ -1,4 +1,4 @@
-"""Persistence of the dialogue: conversations, turns, tickets, approvals, audit."""
+"""Хранение диалога: диалоги, ходы, тикеты, одобрения, аудит."""
 
 from __future__ import annotations
 
@@ -240,11 +240,11 @@ async def test_the_audit_trail_is_ordered_and_survives_the_scenario(store, conve
 async def test_what_is_appended_keeps_its_order_whatever_the_clock_says(
     db: Database, store, conversation
 ) -> None:
-    """`created_at` is a clock's reading, and a clock can be stepped back — by seconds, in a
-    virtual machine. The order of arrival is kept by a number that only grows."""
+    """`created_at` — показание часов, а часы могут отойти назад — на секунды, в
+    виртуальной машине. Порядок прибытия хранится в числе, которое только растёт."""
     async with db.session() as session:
-        # Three turns come in line, and are written to the audit trail and the journal. The
-        # clock says the first was the last to come.
+        # Три хода приходят подряд и записываются в аудит и
+        # журнал. Часы говорят, что первый пришёл последним.
         readings = (HOUR_AGO, HOUR_AGO - timedelta(minutes=1), HOUR_AGO - timedelta(minutes=2))
         for turn_no, said_the_clock in enumerate(readings, start=1):
             session.add(

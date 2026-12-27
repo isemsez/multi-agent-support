@@ -1,4 +1,4 @@
-"""What a mock service counts, for the panels next to the numbers of the bot."""
+"""Что считает mock-сервис — для панелей рядом с цифрами бота."""
 
 from __future__ import annotations
 
@@ -18,15 +18,15 @@ from prometheus_client import (
 )
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-#: A mock answers in milliseconds; the buckets end at the timeout of the bot's client.
+#: Mock-сервис отвечает за миллисекунды; верхняя граница корзин — таймаут клиента бота.
 LATENCY_BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10)
 
-#: Asked by probes and by Prometheus: counting them would count the monitoring, not the service.
+#: Их запрашивают пробы и Prometheus: считать их — считать мониторинг, а не сервис.
 QUIET = frozenset({"/healthz", "/metrics"})
 
 
 class Metrics:
-    """Requests and injected faults of one service, on a registry of its own."""
+    """Запросы и включённые сбои одного сервиса, в отдельном реестре."""
 
     def __init__(self, service: str, registry: CollectorRegistry | None = None) -> None:
         self.service = service
@@ -54,11 +54,11 @@ class Metrics:
         )
 
     def hit(self, mode: str, target: str) -> None:
-        """An injected fault fired."""
+        """Сработал включённый сбой."""
         self.chaos.labels(self.service, mode, target).inc()
 
     def install(self, app: FastAPI) -> None:
-        """Count every request, and answer `/metrics` with what was counted."""
+        """Считать каждый запрос и отвечать на `/metrics` тем, что насчитано."""
         app.add_middleware(_Counted, metrics=self)
 
         @app.get("/metrics", include_in_schema=False)
@@ -67,7 +67,7 @@ class Metrics:
 
 
 class _Counted:
-    """Pure ASGI, as in the application: the response body is not wrapped or buffered."""
+    """Чистый ASGI, как в приложении: тело ответа не заворачивается и не буферизуется."""
 
     def __init__(self, app: ASGIApp, *, metrics: Metrics) -> None:
         self.app = app
@@ -89,7 +89,7 @@ class _Counted:
         try:
             await self.app(scope, receive, counted)
         finally:
-            # The route, not the URL: an order id is not a series of its own.
+            # Маршрут, а не URL: иначе каждый идентификатор заказа завёл бы отдельную серию.
             route = getattr(scope.get("route"), "path", None) or str(scope["path"])
             service = self.metrics.service
             self.metrics.requests.labels(service, scope["method"], route, status).inc()

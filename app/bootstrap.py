@@ -1,7 +1,8 @@
-"""Create the database schema: Alembic migrations, then the LangGraph checkpoint tables.
+"""Создать схему базы данных: миграции Alembic, затем таблицы чекпоинтов LangGraph.
 
-Usage: `python -m app.bootstrap` (also `make migrate`). The app itself never migrates at startup,
-which keeps several copies safe; `/readyz` only checks that the schema is in place.
+Использование: `python -m app.bootstrap` (также `make migrate`). Само
+приложение никогда не мигрирует при запуске — так безопасно работать
+нескольким копиям; `/readyz` лишь проверяет, что схема на месте.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ CHECKPOINT_TABLES = ("checkpoints", "checkpoint_blobs", "checkpoint_writes")
 
 def alembic_config(database_url: str) -> Config:
     config = Config(str(ROOT / "alembic.ini"))
-    # Logging stays with the application; env.py accepts the same switch.
+    # Логирование остаётся за приложением; env.py принимает тот же переключатель.
     config.set_main_option("skip_logging_config", "true")
     config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
     return config
@@ -36,23 +37,25 @@ def run_migrations(database_url: str) -> None:
 
 
 async def setup_checkpointer(dsn: str) -> None:
-    """Create or update the checkpoint tables. Idempotent."""
+    """Создать или обновить таблицы чекпоинтов. Идемпотентно."""
     async with AsyncPostgresSaver.from_conn_string(dsn) as saver:
         await saver.setup()
 
 
-#: How long `/readyz` may wait for an answer from the database. A probe that hangs is no probe.
+#: Сколько `/readyz` может ждать ответа от базы данных. Проба, которая зависла, — не проба.
 PROBE_TIMEOUT_SECONDS = 3
 
 
 async def schema_status(database_url: str) -> dict[str, Any]:
-    """What `/readyz` reports: is the schema at head, are the checkpoint tables there."""
+    """Что сообщает `/readyz`: стоит ли схема на
+    голове миграций и на месте ли таблицы чекпоинтов."""
     engine = create_async_engine(
         database_url, connect_args={"connect_timeout": PROBE_TIMEOUT_SECONDS}
     )
     try:
         async with engine.connect() as connection:
-            # Look before querying: a missing table must not poison the transaction.
+            # Сначала посмотреть, потом запрашивать:
+            # отсутствие таблицы не должно отравить транзакцию.
             rows = await connection.execute(
                 text(
                     "SELECT table_name FROM information_schema.tables "
@@ -78,7 +81,7 @@ async def schema_status(database_url: str) -> dict[str, Any]:
 
 
 async def prepare(database_url: str) -> dict[str, Any]:
-    """Migrate the schema, create the checkpoint tables and report the resulting status."""
+    """Прогнать миграции схемы, создать таблицы чекпоинтов и сообщить итоговый статус."""
     run_migrations(database_url)
     await setup_checkpointer(database_url.replace("+psycopg", "", 1))
     return await schema_status(database_url)

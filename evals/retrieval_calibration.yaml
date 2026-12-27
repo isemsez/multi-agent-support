@@ -1,9 +1,9 @@
-# Questions for calibrating the relevance threshold (scripts/calibrate_retrieval.py).
+# Вопросы для калибровки порога релевантности (scripts/calibrate_retrieval.py).
 #
-# The questions the knowledge base can answer, with the documents that answer them, are taken
-# from the faq cases of the golden set. These are the rest: questions shaped like the ones the
-# base answers, with nothing in it to answer them. At a sound threshold they score below it and
-# are handed over; above it the bot would answer from whatever came closest.
+# Вопросы, на которые может ответить база знаний, взяты из faq-кейсов golden set вместе с
+# документами, которые на них отвечают. Здесь — остальные: вопросы, устроенные как те, на
+# которые база отвечает, но для которых в ней нет ответа. При здравом пороге они набирают ниже
+# него и передаются оператору. При более высоком бот отвечал бы по ближайшему из найденного.
 
 off_topic:
   - Как приготовить борщ?

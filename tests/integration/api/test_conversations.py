@@ -1,4 +1,4 @@
-"""The conversation routes: creating a dialogue, talking to it, reading it, the limits."""
+"""Маршруты диалогов: создание диалога, разговор с ним, чтение, лимиты."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def types_of(events: list[Sse]) -> list[str]:
 
 
 async def create_costing(api: Api, conversation_id: UUID, amount: str) -> None:
-    """A turn that cost `amount` dollars, as a live model would have left behind."""
+    """Ход, который стоил `amount` долларов — столько, сколько вышло бы с живой моделью."""
     await api.harness.store.record_turn(
         TurnRecord(
             conversation_id=conversation_id,
@@ -61,7 +61,7 @@ async def test_a_message_is_answered_as_a_stream_of_events(api: Api) -> None:
     assert message["kind"] == "answer"
     done = sse_events(events, "done")[0]
     assert (done["outcome"], done["scenario_closed"], done["llm_calls"]) == ("answered", True, 1)
-    # The interface reads the cost in roubles: the ledger's dollars at the rate of the catalogue.
+    # Интерфейс отдаёт стоимость в рублях: доллары из учёта, курс — из каталога.
     assert done["cost_rub"] == done["cost_usd"] * RATE
     assert sse_events(events, "tool")[0]["name"] == "get_order"
     state = await api.state(conversation_id)
@@ -70,7 +70,7 @@ async def test_a_message_is_answered_as_a_stream_of_events(api: Api) -> None:
         ("assistant", "answer"),
     ]
     assert (state["turn_count"], state["scenario"]) == (1, None)
-    # The dialogue is free again once the turn is over.
+    # После хода диалог снова свободен.
     assert api.context.lock.held == set()
 
 
@@ -159,7 +159,7 @@ async def test_too_many_messages_in_a_minute_are_refused_with_a_sentence(api: Ap
     assert response.json() == {
         "error": {"code": "too_many_messages", "message": texts.LIMIT_MESSAGES}
     }
-    # The refusal costs nothing: the model was not asked.
+    # Отказ ничего не стоит: модель не спрашивали.
     assert api.harness.llm.count("router") == 2
 
 
@@ -276,7 +276,7 @@ async def test_a_dialogue_handed_to_an_operator_gets_a_receipt_not_an_answer(api
         "citations": [],
         "ticket_id": ticket,
     }
-    # The graph did not run: no classification, no tool, no cost.
+    # Граф не запускался: без классификации, без инструмента, без стоимости.
     assert api.harness.llm.count("router") == 1
     assert (await api.state(conversation_id))["ticket_id"] == ticket
     stored = (await api.state(conversation_id))["messages"][-2:]
@@ -313,7 +313,7 @@ async def test_after_a_week_of_silence_the_dialogue_starts_over(api: Api) -> Non
 
     events = await api.send(conversation_id, "1001")
 
-    # The old question is forgotten: a bare number is now a request nobody can read.
+    # Старый вопрос забыт: теперь голое число — запрос, который никто не может прочитать.
     assert sse_events(events, "message")[-1]["text"] == texts.CLARIFY
     assert (await api.state(conversation_id))["scenario"] is None
 
@@ -332,7 +332,7 @@ async def test_a_turn_goes_on_when_the_browser_disconnects(api: Api) -> None:
     ) as response:
         assert response.status_code == 200
         async for _ in response.aiter_bytes():
-            break  # the browser is gone after the first bytes
+            break  # браузер ушёл после первых байтов
 
     for _ in range(100):
         state = await api.state(conversation_id)
@@ -353,7 +353,8 @@ async def test_the_pages_are_served_and_never_reused_without_a_check(api: Api) -
     for name in ("app.js", "admin.js", "money.js", "style.css"):
         response = await api.client.get(f"/static/{name}")
         assert response.status_code == 200, name
-        # Assets change with a deploy: the browser asks before it runs an old script again.
+        # Статика меняется с каждым деплоем: браузер перезапрашивает
+        # её, прежде чем снова запустить старый скрипт.
         assert response.headers["cache-control"] == "no-cache"
         again = await api.client.get(
             f"/static/{name}", headers={"If-None-Match": response.headers["etag"]}

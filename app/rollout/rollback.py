@@ -1,8 +1,8 @@
-"""One command takes a release back: its prompts, its index of the knowledge base, its variant.
+"""Одна команда откатывает релиз: его промпты, его индекс базы знаний, его вариант.
 
-It works against the database whether the application runs or not: the flags are what every
-process reads, and a change reaches each of them through the cache in seconds. Each rollback is
-written into the journal, with who asked for it and why.
+Работает с базой данных независимо от того, запущено приложение или нет. Флаги
+читает каждый процесс, и изменение доходит до каждого через кэш за секунды.
+Каждый откат попадает в журнал — с тем, кто его попросил, и с причиной.
 """
 
 from __future__ import annotations
@@ -17,29 +17,29 @@ from app.rollout.releases import Releases
 from app.rollout.variants import STABLE
 from app.state.repositories import Store
 
-#: What a rollback may take back.
+#: Что откат может вернуть назад.
 TARGETS = ("prompts", "index", "variant")
-#: For the index: not a version but the one before the version in service.
+#: Для индекса: не версия, а та, что предшествует обслуживающей.
 PREVIOUS = "previous"
 
 
 @dataclass(frozen=True, slots=True)
 class Rolled:
-    """What a rollback did."""
+    """Что сделал откат."""
 
     target: str
     to: str
-    #: What was done, in a line.
+    #: Что было сделано — одной строкой.
     said: str
-    #: For the index: each document that changed the version it is served from.
+    #: Для индекса: каждый документ, у которого сменилась версия, из которой его отдают.
     moved: list[tuple[str, str]] = field(default_factory=list)
 
 
 class Rollback:
-    """Takes a release back, whichever part of it.
+    """Откатывает релиз, любую его часть.
 
-    Through the releases of a running process, or of one built for the occasion: either way
-    nothing is written that could not run a turn.
+    Через релизы работающего процесса или собранного на ходу: и
+    так и так не запишется ничего, что не смогло бы провести ход.
     """
 
     def __init__(self, releases: Releases, *, by: str) -> None:
@@ -47,7 +47,7 @@ class Rollback:
         self._by = by
 
     async def run(self, target: str, to: str, *, reason: str = "") -> Rolled:
-        """Take `target` back to `to`. Refused, with the reason, where there is no such thing."""
+        """Вернуть `target` к `to`. Отказ с причиной, если такого не существует."""
         if target == "variant":
             return await self.variant(to=to, reason=reason)
         if target == "prompts":
@@ -57,7 +57,7 @@ class Rollback:
         raise FlagError(f"no target {target!r}; there are: {', '.join(TARGETS)}")
 
     async def variant(self, *, to: str, reason: str) -> Rolled:
-        """Take the candidate out of service. What is left is the stable variant."""
+        """Снять кандидата с работы. Остаётся стабильный вариант."""
         if to != STABLE:
             raise FlagError(f"a rollback of the variant goes to {STABLE}, not to {to!r}")
         before = await self.releases.flags.all()
@@ -76,9 +76,9 @@ class Rollback:
         )
 
     async def prompts(self, *, to: str, reason: str) -> Rolled:
-        """Run every prompt at the version `to`.
+        """Запустить все промпты на версии `to`.
 
-        A prompt that has no such version runs at the version its variant names.
+        Промпт, у которого такой версии нет, работает на версии, которую называет его вариант.
         """
         version = _number(to, what="a rollback of the prompts goes to a version")
         registry = self.releases.runtime.prompts
@@ -99,9 +99,9 @@ class Rollback:
         return Rolled("prompts", to, said=f"{pinned} prompts run at version {version}")
 
     async def index(self, *, to: str, reason: str) -> Rolled:
-        """Serve the knowledge base from the version `to` again, in every document that has it.
+        """Снова отдавать базу знаний из версии `to` — в каждом документе, где она есть.
 
-        With `previous`, each document goes back to the version before the one in service.
+        С `previous` каждый документ возвращается к версии перед обслуживающей.
         """
         wanted = str(int(to)) if to.isdigit() else to
         store = Store(self.releases.runtime.db)

@@ -1,5 +1,5 @@
-"""Knowledge answers: written from the found chunks and checked before the customer sees them;
-closed book, written from the model alone, with only the checks that need no base."""
+"""Ответы из базы знаний: пишутся из найденных чанков и проверяются до того, как клиент их
+увидит. Закрытая книга пишется одной моделью — в ней только проверки, которым база не нужна."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ ANSWER = "Заказ можно оплатить картой, через СБП
 def knows(
     harness: Harness, *, answer: str = ANSWER, verdict: str = "supported", **options: Any
 ) -> None:
-    """The model writes `answer`; the judge calls it `verdict`."""
+    """Модель пишет `answer`; судья называет это `verdict`."""
     routes(harness.llm, "faq")
     harness.llm.says("answer", answer, **options)
     harness.llm.decides("groundedness", {"verdict": verdict, "unsupported": []}, **options)
@@ -53,13 +53,13 @@ async def test_a_question_is_answered_from_the_knowledge_base_with_a_source(
     citation = citations_of(events)[0]
     assert (citation["index"], citation["doc_id"], citation["version"]) == (1, "faq", "1")
     assert citation["heading_path"][0] == "Частые вопросы"
-    # Nothing is streamed in the strict mode: the answer is shown whole, once it has passed.
+    # В строгом режиме ничего не идёт потоком: ответ показывают целиком, после того как он прошёл.
     assert of_type(events, "delta") == []
     assert done_of(events)["outcome"] == "answered"
     assert [record.role for record in harness.llm.calls] == ["router", "answer", "groundedness"]
     assert steps_of(events)[-3:] == ["answer", "qa", "finish"]
     stats = await harness.stats()
-    # Which prompts ran; the versions are the variant's to choose.
+    # Какие промпты выполнились; версии выбирает вариант.
     assert {prompt.split("@")[0] for prompt in stats[0]["prompts"]["used"]} == {
         "knowledge.answer",
         "knowledge.groundedness",
@@ -85,7 +85,7 @@ async def test_in_stream_mode_the_answer_arrives_piece_by_piece(harness: Harness
 async def test_a_draft_that_fails_a_check_is_rewritten_before_any_judge_sees_it(
     harness: Harness,
 ) -> None:
-    # The first draft names no source; the second does.
+    # Первый черновик не называет источник; второй называет.
     harness.llm.decides("router", {"intent": "faq", "confidence": 0.95})
     harness.llm.says("answer", "Картой или через СБП.", times=1)
     harness.llm.says("answer", ANSWER)
@@ -154,7 +154,7 @@ async def test_in_stream_mode_a_doubtful_draft_is_followed_by_an_honest_message(
 
     events = await harness.send(QUESTION)
 
-    # The streamed words cannot be taken back; the customer is told plainly not to rely on them.
+    # Слова из потока нельзя взять назад; клиенту прямо говорят на них не полагаться.
     assert "".join(str(event.data["text"]) for event in of_type(events, "delta")) == ANSWER
     assert message_of(events) == texts.unsure_answer(ticket_of(events)["ticket_id"])
 
@@ -180,7 +180,7 @@ async def test_a_question_is_handed_to_a_person_when_the_model_is_away(harness: 
 
     events = await harness.send(QUESTION)
 
-    # Nothing can be written from the knowledge base without the model: the question goes on.
+    # Без модели из базы знаний не написать ничего: вопрос остаётся открытым.
     assert ticket_of(events)["reason"] == "TOOL_FAILURE"
     assert message_of(events) == texts.handed_over(ticket_of(events)["ticket_id"])
     assert harness.llm.count("answer") == 1
@@ -205,7 +205,7 @@ async def test_a_rewrite_that_cannot_be_made_is_handed_over_too(harness: Harness
 
 
 class CountingEmbedder:
-    """The embedder of the harness, behind a count of how many times it was asked."""
+    """Эмбеддер стенда, который считает, сколько раз его спрашивали."""
 
     def __init__(self, inner: FakeEmbedder) -> None:
         self._inner = inner
@@ -217,7 +217,7 @@ class CountingEmbedder:
 
 
 def closed_book(harness: Harness) -> CountingEmbedder:
-    """The arm of an experiment that has no knowledge base: the model answers from itself."""
+    """Рука эксперимента без базы знаний: модель отвечает сама по себе."""
     harness.release = harness.release.model_copy(update={"rag_mode": "none"})
     counting = CountingEmbedder(harness.runtime.embedder)
     harness.runtime.embedder = counting
@@ -234,11 +234,11 @@ async def test_closed_book_the_model_answers_alone_and_nothing_vouches_for_it(
     events = await harness.send("В течение скольких дней можно вернуть товар?")
 
     assert message_of(events) == "Обычно товар возвращают в течение тридцати дней."
-    # No source is cited, because none was looked for: the embeddings were never asked.
+    # Источник не цитируется, потому что его не искали: за эмбеддингами не обращались.
     assert citations_of(events) == []
     assert counting.calls == 0
     assert done_of(events)["outcome"] == "answered"
-    # No judge either: what is there to hold the answer against?
+    # И без судьи: с чем сверять ответ?
     assert [record.role for record in harness.llm.calls] == ["router", "answer"]
     assert harness.llm.requests[-1].prompt_id == "knowledge.answer_bare@1"
     stats = await harness.stats()
@@ -252,7 +252,7 @@ async def test_closed_book_keeps_the_checks_that_need_no_base(harness: Harness) 
 
     events = await harness.send("С чего списались деньги?")
 
-    # The first draft named a card number: rewritten once, and never shown.
+    # Первый черновик назвал номер карты: переписан один раз и ни разу не показан.
     assert harness.llm.count("answer") == 2
     assert message_of(events) == "Списание видно в приложении банка."
     assert harness.llm.count("groundedness") == 0

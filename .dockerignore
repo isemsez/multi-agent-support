@@ -1,4 +1,4 @@
-# What the image does not need. The build context is the working tree.
+# Чего образу не нужно. Контекст сборки — рабочее дерево.
 .git
 .github
 .venv
@@ -10,17 +10,17 @@
 .idea
 .vscode
 
-# Secrets stay on the host: the containers get .env.demo through `env_file`.
+# Секреты остаются на хосте: контейнеры получают .env.demo через `env_file`.
 .env
 .env.demo
 *.env.local
 
-# Made by runs, not read by them
+# Создаётся прогонами; сами прогоны его не читают
 evals/out
 data/mock
 *.log
 
-# For the people who read the repository, not for the services
+# Для тех, кто читает репозиторий, а не для сервисов
 tests
 docs
 contracts

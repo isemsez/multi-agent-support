@@ -1,12 +1,12 @@
-"""The counters and histograms of the architecture document, each on a registry of its own.
+"""Счётчики и гистограммы, каждый — на своём реестре.
 
-A registry of its own lets a test read exactly what it caused, and lets the application export
-one endpoint without touching whatever else the process may count.
+Свой реестр позволяет тесту читать ровно то, что он вызвал, а приложению
+— отдавать один эндпоинт, не трогая остальное, что процесс может считать.
 
-Every counter is registered at zero for each value its labels can take. A series that is first
-made by an increment is born at one, and `increase()` does not count that first one: with real
-traffic nobody notices, with the few turns of a demo a dashboard reads zero after five turns.
-The lists of values below are held equal to the types of the domain by the tests.
+Каждый счётчик регистрируется с нулём для каждого значения своих меток. Ряд, который
+создаёт первый инкремент, начинается с единицы, и `increase()` не считает этот первый
+инкремент. При реальном трафике этого никто не заметит, а в демо из нескольких ходов
+дашборд после пяти ходов покажет ноль. Списки значений ниже совпадают с типами домена.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from prometheus_client import (
     ProcessCollector,
 )
 
-#: A turn of a chat bot takes seconds, not milliseconds: the buckets go up to a slow local model.
+#: Ход чат-бота занимает секунды, а не миллисекунды: корзины покрывают и медленную локальную модель.
 LATENCY_BUCKETS = (
     0.25,
     0.5,
@@ -66,15 +66,15 @@ REASONS = (
     "OUTCOME_UNKNOWN",
 )
 TOOLS = ("get_order", "check_eligibility", "create_refund", "cancel_order")
-#: The service answered "no" to a request it understood. `CONFLICT` may also mean a failed call.
+#: Сервис ответил «нет» на запрос, который понял. `CONFLICT` может означать и несработавший вызов.
 REFUSED_CODES = ("ORDER_NOT_FOUND", "NOT_CANCELLABLE", "NOT_ELIGIBLE", "CONFLICT")
-#: The call did not work.
+#: Вызов не сработал.
 FAILED_CODES = ("SERVICE_UNAVAILABLE", "RATE_LIMITED", "INVALID_INPUT", "CONFLICT")
 ROLES = ("router", "slot", "groundedness", "answer", "judge", "summary")
-#: What a shadow run can differ from the live turn in.
+#: По чему прогон тени может расходиться с живым ходом.
 SHADOW_DIMENSIONS = ("intent", "outcome", "cost", "latency")
-#: What came of a shadow run: it was compared with the live turn, could not be run on the same
-#: dialogue, or failed.
+#: Чем кончился прогон тени: его сравнили с живым ходом,
+#: не смогли прогнать на том же диалоге или он упал.
 SHADOW_RESULTS = ("compared", "skipped", "failed")
 QUEUE_STATUSES = ("queued", "running")
 
@@ -92,12 +92,13 @@ class Metrics:
         rub_per_usd: float | None = None,
     ) -> None:
         self.registry = registry if registry is not None else CollectorRegistry()
-        # Memory and CPU of the process, for the panels next to the dialogue numbers.
+        # Память и CPU процесса — для панелей рядом с цифрами диалогов.
         ProcessCollector(registry=self.registry)
         GCCollector(registry=self.registry)
         if rub_per_usd is not None:
-            # A process that prices by a catalogue says at what rate it was read: the dashboard
-            # reads the costs in dollars as roubles through it. Set once; the registry keeps it.
+            # Процесс, который считает цены по каталогу, сообщает курс, по
+            # которому каталог прочитан: по нему дашборд переводит долларовые
+            # стоимости в рубли. Ставится один раз; реестр его хранит.
             Gauge(
                 "support_rub_per_usd",
                 "Roubles for a dollar at which the price catalogue was read",
@@ -176,7 +177,7 @@ class Metrics:
     def _at_zero(
         self, variants: Sequence[str], models: Sequence[str], shadows: Sequence[str]
     ) -> None:
-        """Make every series there can be, at zero, before anything is counted."""
+        """Создать в нуле все ряды, какие могут быть, до того, как что-то посчитано."""
         for variant in variants:
             for intent in INTENTS:
                 for outcome in OUTCOMES:
@@ -228,7 +229,7 @@ class Metrics:
     def tool(
         self, name: str, *, ok: bool, error_code: str | None = None, refused: bool = False
     ) -> None:
-        """`refused`: the service answered "no"; that is not a failure of the call."""
+        """`refused`: сервис ответил «нет»; это не сбой вызова."""
         status: ToolStatus = "ok" if ok else ("refused" if refused else "error")
         self.tool_calls.labels(name, status, error_code or "none").inc()
 

@@ -1,4 +1,4 @@
-"""Exactly-once effect for mutating endpoints of the mock services."""
+"""Гарантия «ровно один раз» для изменяющих эндпоинтов mock-сервисов."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ Handler = Callable[[], Awaitable[StoredResponse]]
 
 
 def request_hash(data: dict[str, Any]) -> str:
-    """Stable hash of a request: the same logical request always maps to the same hash."""
+    """Стабильный хеш запроса: один и тот же логический запрос всегда даёт один и тот же хеш."""
     canonical = json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
@@ -39,7 +39,7 @@ class IdempotencyExecutor(Protocol):
 @dataclass(slots=True)
 class _Record:
     request_hash: str
-    # None marks a request that is still in flight.
+    # None помечает запрос, который ещё выполняется.
     status_code: int | None
     body: dict[str, Any]
 
@@ -55,11 +55,10 @@ class _Record:
 
 
 class IdempotencyStore:
-    """Replays the first response for a repeated (key, body) pair.
+    """Повторяет первый ответ для повторившейся пары (key, body).
 
-    Same key with a different body and a key held by a request in flight are both conflicts.
-    Without the backing store the operation is refused: executing without idempotency is worse
-    than a 503.
+    Один и тот же ключ с другим телом и ключ, занятый запросом в работе, — оба случая
+    конфликт. Без хранилища операция отклоняется: выполнение без идемпотентности хуже, чем 503.
     """
 
     PENDING_TTL_SECONDS = 60
@@ -99,12 +98,12 @@ class IdempotencyStore:
         try:
             response = await handler()
         except BaseException:
-            # A failed attempt must not hold the key, or the retry would be a conflict.
-            # If this cleanup fails too, the caller gets a 503 from `execute`.
+            # Неудачная попытка не должна удерживать ключ, иначе повтор оказался бы
+            # конфликтом. Если не сработает и эта очистка, вызывающий получит 503 от `execute`.
             await self._kv.delete(storage_key)
             raise
-        # If storing the result fails, the effect happened but is not recorded. The caller gets a
-        # 503 (unknown outcome); the business invariant of one effect per order is the backstop.
+        # Если сохранить результат не удалось, эффект произошёл, но не записан. Вызывающий
+        # получает 503 (исход неизвестен); страховка — бизнес-инвариант одного эффекта на заказ.
         done = _Record(
             request_hash=request_hash, status_code=response.status_code, body=response.body
         )
@@ -124,7 +123,8 @@ class IdempotencyStore:
 
 
 class UnavailableIdempotency:
-    """Used when no store is configured: the call is refused, never run unprotected."""
+    """Используется, когда хранилище не настроено: вызов
+    отклоняется и никогда не выполняется без защиты."""
 
     async def execute(self, key: str | None, request_hash: str, handler: Handler) -> StoredResponse:
         raise ServiceError(503, "IDEMPOTENCY_UNAVAILABLE", "Idempotency storage is unavailable")

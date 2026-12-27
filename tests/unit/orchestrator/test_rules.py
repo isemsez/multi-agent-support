@@ -1,4 +1,4 @@
-"""Rules that need no model."""
+"""Правила, которым модель не нужна."""
 
 from __future__ import annotations
 
@@ -155,7 +155,7 @@ def test_an_injection_is_never_consent(text: str) -> None:
 
 
 def test_a_sentence_that_starts_with_a_yes_is_left_to_the_model() -> None:
-    # The same amount in other words changes nothing, but a sentence is not an explicit yes.
+    # Та же сумма другими словами ничего не меняет, но предложение — не явное «да».
     assert read_confirmation("Да, возвращайте 7 990 руб.", PENDING) is None
 
 
@@ -171,7 +171,7 @@ def test_a_sentence_that_starts_with_a_yes_is_left_to_the_model() -> None:
         ("Заказ 1001 доставлен?", "ORD-1001"),
         ("Верните 5000 руб за заказ 1002", "ORD-1002"),
         ("Где мой заказ?", None),
-        # A number with a currency behind it is a sum.
+        # Число с валютой позади — это сумма.
         ("Только 5000 ₽, пожалуйста", None),
         ("верните 7990 руб", None),
         ("заказ на 5000 руб", None),
@@ -204,21 +204,21 @@ def test_an_amount_needs_a_currency(text: str, amount: float | None) -> None:
     [
         ("Хочу вернуть товар", "refund"),
         ("Верните деньги за кроссовки", "refund"),
-        # A sum instead of the thing: still the request to give the money back.
+        # Сумма вместо самого товара: всё равно просьба вернуть деньги.
         ("Верните 20 000 ₽ за заказ ORD-1001", "refund"),
         ("Отменить и вернуть деньги", "refund"),
         ("Отменить заказ", "cancel"),
         ("Где мой заказ?", "order_status"),
         ("Когда приедет заказ?", "order_status"),
         ("Заказ до сих пор не пришёл", "order_status"),
-        # The ways customers put the same question, found by made-up traffic: a request to be
-        # told, a state named, a "why" about a named order — and a "why" about delivery.
+        # Варианты одного вопроса от клиентов: просьба сообщить, названный
+        # статус, «почему» о названном заказе — и «почему» о доставке.
         ("Отследите заказ ORD-1005, пожалуйста", "order_status"),
         ("Заказ ORD-1002 уже доставлен?", "order_status"),
         ("Когда я получу заказ ORD-1003?", "order_status"),
         ("Почему так долго идёт заказ ORD-1001?", "order_status"),
         ("Почему доставка такая долгая?", "faq"),
-        # A question about a named order is about the order, whatever question word it starts with.
+        # Вопрос о названном заказе — о заказе, с какого бы вопросительного слова он ни начинался.
         ("Какой статус у заказа ORD-1005?", "order_status"),
         ("Когда придёт заказ ORD-1002?", "order_status"),
         ("Как вернуть деньги?", "faq"),

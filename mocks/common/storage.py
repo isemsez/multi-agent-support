@@ -1,4 +1,4 @@
-"""JSON file backed state for a mock service."""
+"""Состояние mock-сервиса, хранимое в JSON-файле."""
 
 from __future__ import annotations
 

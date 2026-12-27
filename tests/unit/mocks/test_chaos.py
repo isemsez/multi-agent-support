@@ -1,4 +1,4 @@
-"""Chaos registry: matching, precedence, one-shot rules."""
+"""Реестр сбоев: сопоставление, приоритет, правила однократного действия."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from mocks.common.admin import AdminSettings
 
 
 def test_an_empty_token_in_the_environment_is_no_token(monkeypatch) -> None:
-    """As in the application: an empty `ADMIN_TOKEN=` line in `.env` leaves the admin
-    endpoints not configured, rather than guarded by an empty word."""
+    """Как в приложении: пустая строка `ADMIN_TOKEN=` в `.env` оставляет
+    admin-эндпоинты ненастроенными, а не охраняемыми пустым токеном."""
     monkeypatch.setenv("ADMIN_TOKEN", "")
     assert AdminSettings(_env_file=None).admin_token is None
 

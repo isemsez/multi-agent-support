@@ -1,4 +1,4 @@
-"""refunds-service: refund eligibility and creation."""
+"""refunds-service: право на возврат и создание возврата."""
 
 from __future__ import annotations
 
@@ -74,7 +74,7 @@ class RefundsServiceSettings(AdminSettings):
         default="http://localhost:8001",
         validation_alias=AliasChoices("MOCK_ORDERS_SERVICE_URL", "ORDERS_SERVICE_URL"),
     )
-    # Return window in days. 14 is policy v2, 30 is policy v1.
+    # Окно возврата в днях. 14 — политика v2, 30 — политика v1.
     refund_window_days: int = Field(
         default=14, ge=0, validation_alias=AliasChoices("REFUND_WINDOW_DAYS")
     )
@@ -176,7 +176,7 @@ def create_app(
             order = await orders().get_order(payload.order_id, x_customer_id)
             verdict = evaluate(order, ledger.has(order.id), settings.refund_window_days, clock)
             if verdict.code == "ALREADY_REFUNDED":
-                # A repeat is a conflict with what was already done, not a refusal of policy.
+                # Повтор — это конфликт с уже сделанным, а не отказ по политике.
                 raise ServiceError(409, "ALREADY_REFUNDED", "The order already has a refund")
             if not verdict.eligible:
                 raise ServiceError(422, "NOT_ELIGIBLE", f"Refund is not allowed: {verdict.code}")

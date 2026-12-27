@@ -1,4 +1,4 @@
-"""Reading the prices of the router into the catalogue: the sums, and the file it writes."""
+"""Чтение цен роутера в каталог: суммы и файл, который он пишет."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from app.llm.types import Usage
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "sync_pricing.py"
 
-#: What the router listed for the two models on 2026-12-11, in roubles per token.
+#: Что роутер показал для двух моделей на 2026-12-11, в рублях за токен.
 FLASH = {
     "prompt": 3.916756844e-06,
     "completion": 3.916756844e-05,
@@ -27,7 +27,7 @@ PRO = {
     "completion": 0.00024816571363584,
     "input_cache_read": 2.632060599168e-06,
 }
-#: Roubles for a dollar on that day.
+#: Рубли за доллар в тот день.
 RATE = 82.7717
 
 
@@ -46,7 +46,7 @@ def test_roubles_per_token_become_dollars_per_million(sync: ModuleType) -> None:
     assert price["input_cache_hit"] == pytest.approx(0.002366, abs=1e-6)
     assert price["input_cache_miss"] == pytest.approx(0.04732, abs=1e-5)
     assert price["output"] == pytest.approx(0.4732, abs=1e-4)
-    # The same roubles are half the dollars at twice the rate.
+    # Те же рубли — половина долларов при удвоенном курсе.
     assert sync.to_dollars(FLASH, 2 * RATE)["output"] == pytest.approx(
         price["output"] / 2, abs=1e-5
     )
@@ -90,7 +90,7 @@ def test_the_written_catalogue_reads_back_and_the_application_reads_it(
     usage = Usage(prompt_tokens=1_000_000, completion_tokens=0)
     pricing = Pricing.load(target)
     assert pricing.cost("~d/flash", usage) == pytest.approx(0.04732, abs=1e-5)
-    # And back: a million prompt tokens in roubles are the router's own price again.
+    # И обратно: миллион токенов промпта в рублях — снова собственная цена роутера.
     assert pricing.to_rubles(pricing.cost("~d/flash", usage)) == pytest.approx(
         FLASH["prompt"] * 1_000_000, rel=1e-5
     )
@@ -133,7 +133,7 @@ def test_check_says_what_moved(sync: ModuleType, capsys: pytest.CaptureFixture[s
 def test_the_command_writes_the_models_the_settings_name(
     sync: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The router lists hundreds of models: only the two in use belong to the catalogue."""
+    """Роутер перечисляет сотни моделей: в каталоге только две используемые модели."""
     target = tmp_path / "pricing.yaml"
     settings = SimpleNamespace(
         llm_base_url="https://router.example/v1/",

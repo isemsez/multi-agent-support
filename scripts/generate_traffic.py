@@ -1,18 +1,19 @@
-"""Writes dialogues for `scripts/replay.py`, made up from the seed orders and customers' own words.
+"""Пишет диалоги для `scripts/replay.py`, составленные
+    из заказов семени и собственных слов клиентов.
 
     uv run python scripts/generate_traffic.py --count 60 --out evals/out/traffic.jsonl
     uv run python scripts/generate_traffic.py --count 20 --out - > traffic.jsonl
     uv run python scripts/replay.py --from traffic.jsonl
 
-No model is asked. An order of the customer's own is put into a phrase of its family; what the
-bot may need on the way — the reason of a refund, whether the confirmation is a yes — is planned
-with the dialogue, and `replay.py` gives it when the bot asks.
+Модель не спрашивают. Заказ самого клиента вставляется во фразу его семейства. Что
+    боту может понадобиться по дороге — причина возврата, будет ли подтверждение «да»,
+    — планируется вместе с диалогом, и `replay.py` отдаёт это, когда бот спросит.
 
-The phrases are customers' own words for the usual things. They are not the golden set: they
-carry no expectation, and are there to put live turns through the whole system — the API, the
-share of the traffic, the shadow queue and its worker — in more combinations than a person would
-type by hand. The services keep what the dialogues did, from one start to the next: an order
-cancelled by one traffic is not there to be cancelled by the next. `make seed` takes them back.
+Фразы — это собственные слова клиентов про обычные вещи. Это не golden set: ожиданий
+    в них нет. Они нужны, чтобы прогнать живые ходы через всю систему — API, долю
+    трафика, очередь тени и её воркер. Комбинаций так больше, чем человек набрал бы
+    руками. Сервисы помнят, что сделали диалоги, от запуска к запуску: заказ, который
+    отменил один трафик, не достанется следующему. `make seed` возвращает их обратно.
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ from typing import Any
 
 SEED = Path(__file__).resolve().parents[1] / "data" / "seed" / "orders.json"
 
-#: How many of the dialogues go to each family.
+#: Сколько диалогов достаётся каждому семейству.
 SHARE = {"order_status": 0.25, "refund": 0.30, "cancel": 0.15, "faq": 0.20, "other": 0.10}
 
 OPENERS = {
@@ -41,8 +42,8 @@ OPENERS = {
         "Отследите заказ {order}, пожалуйста",
         "Почему так долго идёт заказ {order}?",
     ],
-    # Requests to act. A question about how a return works is a question to the knowledge base,
-    # and stands with the questions.
+    # Просьбы действовать. Вопрос о том, как устроен возврат,
+    # — вопрос к базе знаний, и он стоит вместе с вопросами.
     "refund": [
         "Хочу вернуть товар из заказа {order}",
         "Верните деньги за заказ {order}",
@@ -88,17 +89,17 @@ REASONS = [
 ]
 YES = ["Да, подтверждаю", "Да", "Подтверждаю", "Да, оформляйте"]
 NO = ["Нет, отмените действие", "Нет, не надо"]
-#: How many of the confirmations are a no.
+#: Какая доля подтверждений — «нет».
 DECLINES = 0.2
 
-#: The statuses an order must have for the family's request to make sense. Any order may be
-#: asked about; a refund is for what was delivered; only an order in processing can be cancelled.
+#: Статусы, которые должен иметь заказ, чтобы просьба семейства имела смысл. Спросить можно
+#: про любой заказ; возврат — для доставленного; отменить можно только заказ в обработке.
 WANTED = {"refund": {"delivered"}, "cancel": {"processing"}}
 
 
 @dataclass
 class Dialogue:
-    """A made-up customer: what they say first, and what they answer when asked."""
+    """Выдуманный клиент: что говорит сначала и что отвечает, когда его спрашивают."""
 
     customer: str
     family: str
@@ -118,7 +119,7 @@ class Dialogue:
 
 
 def generate(count: int, orders: Sequence[dict[str, Any]], *, seed: int = 0) -> list[Dialogue]:
-    """`count` dialogues, the same ones for the same seed."""
+    """`count` диалогов, одни и те же для одного и того же семени."""
     fate = random.Random(seed)
     return [
         _one(family, number, orders, fate)
@@ -127,7 +128,8 @@ def generate(count: int, orders: Sequence[dict[str, Any]], *, seed: int = 0) -> 
 
 
 def _families(count: int, fate: random.Random) -> list[str]:
-    """`count` families by `SHARE`, to the whole dialogue: the largest remainder first."""
+    """Семейства `count` диалогов по долям `SHARE`: целое число
+    диалогов на семейство, остаток — по наибольшей дробной части."""
     exact = {family: share * count for family, share in SHARE.items()}
     whole = {family: int(many) for family, many in exact.items()}
     left = count - sum(whole.values())
@@ -142,7 +144,7 @@ def _families(count: int, fate: random.Random) -> list[str]:
 def _one(
     family: str, number: int, orders: Sequence[dict[str, Any]], fate: random.Random
 ) -> Dialogue:
-    """One customer with one thing to say; a no in one confirmation of five."""
+    """Один клиент с одним делом; «нет» в одном подтверждении из пяти."""
     identifier = f"gen-{family.replace('_', '-')}-{number:04d}"
     customers = sorted({order["customer_id"] for order in orders})
     if family in ("faq", "other"):

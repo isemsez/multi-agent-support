@@ -1,4 +1,4 @@
-"""FastAPI application factory."""
+"""Фабрика приложения FastAPI."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ log = structlog.get_logger(__name__)
 
 API_TITLE = "Multi-Agent Support"
 WEB_DIR = Path(__file__).resolve().parent / "web"
-#: Asked by probes every few seconds: a line each time would be all there is to read.
+#: Пробы спрашивают их каждые несколько секунд: иначе одни эти строки и заполнили бы лог.
 QUIET_PATHS = frozenset({"/healthz", "/readyz", "/metrics"})
 
 
@@ -43,7 +43,8 @@ class HealthResponse(BaseModel):
 
 
 def create_app(settings: Settings | None = None, *, context: AppContext | None = None) -> FastAPI:
-    """The application. Tests hand in a context built from fakes; production builds its own."""
+    """Приложение. Тесты передают контекст, собранный
+    из подставных моделей; рабочий режим собирает свой."""
     settings = settings or get_settings()
 
     @asynccontextmanager
@@ -60,7 +61,8 @@ def create_app(settings: Settings | None = None, *, context: AppContext | None =
     app.state.settings = settings
     app.add_middleware(RequestLog)
     app.include_router(conversations.router)
-    # Every admin route asks for the token; with the feature off the whole router is not there.
+    # Каждый маршрут интерфейса оператора спрашивает
+    # токен; когда функция выключена, роутеров нет вовсе.
     for guarded in (admin.router, rollout.router):
         app.include_router(guarded, dependencies=[Depends(require_admin)])
 
@@ -70,7 +72,7 @@ def create_app(settings: Settings | None = None, *, context: AppContext | None =
 
     @app.get("/metrics", include_in_schema=False)
     async def metrics(request: Request) -> Response:
-        """What Prometheus reads: the counters of the application, from a registry of its own."""
+        """Что читает Prometheus: счётчики приложения из собственного реестра."""
         built: AppContext | None = getattr(request.app.state, "context", None)
         if built is None:
             return Response("", status_code=503)
@@ -82,7 +84,8 @@ def create_app(settings: Settings | None = None, *, context: AppContext | None =
 
     @app.get("/readyz", include_in_schema=False)
     async def readyz(request: Request) -> JSONResponse:
-        """Ready when the schema is in place. The rest is reported; a lack of it is a warning."""
+        """Готовность — когда схема на месте. Всё остальное сообщается
+        в отчёте; если чего-то не хватает, это лишь предупреждение."""
         built: AppContext | None = getattr(request.app.state, "context", None)
         if built is None:
             return JSONResponse({"status": "starting"}, status_code=503)
@@ -93,7 +96,7 @@ def create_app(settings: Settings | None = None, *, context: AppContext | None =
                 report["schema"]["migrations_applied"] and report["schema"]["checkpoints_ready"]
             )
         except (SQLAlchemyError, OSError):
-            # A database that cannot be asked is a database that is not there.
+            # База данных, которой нельзя задать вопрос, — это база, которой нет.
             report["database"] = "down"
             ready = False
         if built.redis is not None:
@@ -117,10 +120,10 @@ def create_app(settings: Settings | None = None, *, context: AppContext | None =
 
 
 class RequestLog:
-    """One line per request, written when the response is over.
+    """Одна строка на запрос, пишется, когда ответ завершён.
 
-    Pure ASGI, not a `BaseHTTPMiddleware`: that one buffers the body, and the events of a turn
-    are a stream. The line names the route, not the URL, so that an id is not what is logged.
+    Чистый ASGI, а не `BaseHTTPMiddleware`: тот буферизует тело, а события хода — это
+    поток. В строке указан маршрут, а не URL: идентификатор не должен попадать в лог.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -130,7 +133,7 @@ class RequestLog:
         if scope["type"] != "http" or scope["path"] in QUIET_PATHS:
             await self.app(scope, receive, send)
             return
-        # Everything logged while the request runs says which request it was.
+        # Всё, что пишется в лог, пока выполняется запрос, помечено этим запросом.
         bind_contextvars(request_id=uuid4().hex[:12])
         started = perf_counter()
         status = 500
@@ -158,15 +161,16 @@ class RequestLog:
 
 
 def _route(scope: Scope) -> str:
-    """The path pattern a request matched, once the router has matched it."""
+    """Шаблон пути, которому соответствует запрос;
+    берётся уже после того, как роутер его сопоставил."""
     return getattr(scope.get("route"), "path", None) or str(scope.get("path", ""))
 
 
 class RevalidatedStatic(StaticFiles):
-    """Static files the browser must check before it reuses them.
+    """Статические файлы, которые браузер должен проверить, прежде чем использовать снова.
 
-    Assets change with a deploy. Without this, a browser may keep running the old script
-    after the page has been reloaded.
+    Статика меняется с каждым деплоем. Без этого браузер может
+    продолжать выполнять старый скрипт и после перезагрузки страницы.
     """
 
     def file_response(

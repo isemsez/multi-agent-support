@@ -1,4 +1,4 @@
-"""The per-turn ledger: call limits, records, totals."""
+"""Журнал на ход: лимиты вызовов, записи, итоги."""
 
 from __future__ import annotations
 
@@ -49,7 +49,8 @@ async def test_the_ledger_ends_with_the_block() -> None:
 
 
 async def test_calls_from_parallel_tasks_share_one_ledger() -> None:
-    # Graph nodes run as tasks; a limit that stopped counting there would protect nothing.
+    # Узлы графа работают как задачи; лимит, который
+    # перестал бы считать в них, не защитил бы ничего.
     fake = FakeLlm().says("router", "ok")
 
     with call_budget(5) as ledger:

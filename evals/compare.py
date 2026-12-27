@@ -1,11 +1,12 @@
-"""Compares two runs, case by case, and says which differences chance alone could have made.
+"""Сравнивает два прогона кейс за кейсом и говорит,
+    какие различия могла бы дать одна лишь случайность.
 
     python -m evals.compare stable-20261211-120000 no-rag-20261211-121500
 
-Both are read from `evals/out/<name>/results.json`, and only the cases both ran are compared,
-each with the other. A difference comes with the interval a bootstrap gives it: where the
-interval holds zero, the runs are not told apart by that figure, whatever the numbers look like —
-with a hundred cases, one case is a whole point in a hundred.
+Оба прогона читаются из `evals/out/<name>/results.json`, и сравниваются только
+    кейсы, которые были в обоих. Каждое различие снабжается интервалом, который даёт
+    бутстреп. Если интервал накрывает нуль, по этой цифре прогоны не различаются, как
+    бы ни выглядели числа. На ста кейсах один кейс — целый процентный пункт из ста.
 """
 
 from __future__ import annotations
@@ -24,15 +25,15 @@ from evals.record import CaseResult
 from evals.report import ARM, CHECK, FAMILY, UNMEASURED, counted, money, pct
 
 OUT = Path(__file__).parent / "out"
-#: The minus of typography, not the hyphen of a keyboard.
+#: Типографский минус, а не дефис с клавиатуры.
 MINUS = "\u2212"
 
-#: What a run's cases come down to: one number per case, per turn, or per asked question.
+#: Во что сводятся кейсы прогона: одно число на кейс, на ход или на заданный вопрос.
 Pick = Callable[[Sequence[CaseResult]], Sequence[float]]
 
 
 def load(name: str, out: Path = OUT) -> dict[str, Any]:
-    """A run as it was written to its file."""
+    """Прогон в том виде, в каком он записан в свой файл."""
     path = out / name / "results.json"
     if not path.is_file():
         raise FileNotFoundError(f"no run named {name!r} under {out}")
@@ -42,7 +43,7 @@ def load(name: str, out: Path = OUT) -> dict[str, Any]:
 def against(
     first: Sequence[float], second: Sequence[float], *, spread: bool = False
 ) -> dict[str, Any]:
-    """Two samples side by side: their means, and the difference with the interval it allows."""
+    """Две выборки рядом: их средние и различие с интервалом, в котором оно может оказаться."""
     figure: dict[str, Any] = {
         "difference": bootstrap(first, second),
         "first_of": len(first),
@@ -58,7 +59,7 @@ def against(
 
 
 def compare(first: dict[str, Any], second: dict[str, Any]) -> dict[str, Any]:
-    """Everything two runs say against each other, over the cases they both ran."""
+    """Всё, что два прогона говорят друг против друга, по кейсам, которые были в обоих."""
     one, two = _cases(first), _cases(second)
     common = sorted(set(one) & set(two))
     mine = [one[case] for case in common]
@@ -109,7 +110,8 @@ def _named(run: dict[str, Any]) -> dict[str, Any]:
         "what": run["arm"]["what"],
         "commit": run["run"]["commit"],
         "per_resolved": run["figures"]["cost"]["per_resolved_usd"],
-        #: Turns the replay cache answered: they take no time of the model's, and are left out.
+        #: Ходы, на которые ответил кэш повторов: модельного
+        #: времени они не тратят и исключаются из задержки.
         "replayed": sum(turn.get("cached_calls", 0) > 0 for turn in turns),
     }
 
@@ -123,7 +125,7 @@ def _passed_in(results: Sequence[CaseResult], family: str) -> list[float]:
 
 
 def _checks(results: Sequence[CaseResult], name: str) -> list[float]:
-    """What each case answered to one question. A case that was not asked is left out."""
+    """Как каждый кейс ответил на один вопрос. Кейс, которому вопрос не задавался, исключается."""
     return [
         float(check.passed is True)
         for result in results
@@ -133,7 +135,8 @@ def _checks(results: Sequence[CaseResult], name: str) -> list[float]:
 
 
 def _turned(results: Sequence[CaseResult], field: str) -> list[float]:
-    """A time of a turn the model was asked for; one answered from the replay cache took none."""
+    """Время хода, при котором модель вызывалась;
+    ход с ответом из кэша повторов времени не тратил."""
     return [
         float(getattr(turn, field))
         for result in results
@@ -153,8 +156,8 @@ def _facts(first: Sequence[bool], second: Sequence[bool]) -> dict[str, Any]:
 def _judged(
     first: dict[str, Any], second: dict[str, Any], common: Sequence[str], about: str
 ) -> dict[str, Any]:
-    """What the judge said in each run over the answers both judged. Groundedness is read as
-    yes or no — grounded or not; helpfulness as its score."""
+    """Что судья сказал в каждом прогоне об ответах, которые он судил в обоих.
+    Обоснованность читается как да или нет — обоснован или нет; полезность — как её оценка."""
     wanted = set(common)
 
     def scores(run: dict[str, Any]) -> list[float]:
@@ -299,15 +302,15 @@ def _signed(value: float, kind: str) -> str:
 
 
 def _ms(milliseconds: float | None) -> str:
-    """A time as the turns count it: milliseconds, with the digits grouped."""
+    """Время, как его считают ходы: миллисекунды, цифры собраны по разрядам."""
     if milliseconds is None:
         return UNMEASURED
     return f"{milliseconds:,.0f}\u202fмс".replace(",", "\u202f").replace("-", MINUS)
 
 
 def _per_resolved(first: dict[str, Any], second: dict[str, Any]) -> list[str]:
-    """The goal is a comparison: the price of a resolved dialogue against the arm that always
-    asks the large model. Here the two runs stand next to each other, as each measured itself."""
+    """Цель — сравнение: цена разрешённого диалога против руки, которая всегда
+    спрашивает большую модель. Здесь два прогона стоят рядом — каждый мерил сам себя."""
     lines = [
         "## Цена решённого диалога",
         "",

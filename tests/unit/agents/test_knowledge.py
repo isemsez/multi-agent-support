@@ -1,4 +1,4 @@
-"""Knowledge: the answer is written from the chunks, the judge checks it against them."""
+"""Знания: ответ составляется из чанков, судья сверяет его с ними."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ async def test_an_answer_is_written_from_the_chunks() -> None:
 
     assert text == "Вернуть товар можно в течение 14 дней [1]."
     request = fake.requests[0]
-    # Which prompt, not which version: the version is the variant's to choose.
+    # Какой промпт, а не какая версия: версию выбирает вариант.
     assert request.prompt_id is not None and request.prompt_id.startswith("knowledge.answer@")
     assert "[1] Сроки возврата — refund_policy v2" in request.messages[0]["content"]
     assert "Деньги возвращаются на карту" in request.messages[0]["content"]

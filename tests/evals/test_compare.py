@@ -1,4 +1,4 @@
-"""Two runs against each other over the cases they share; the sample a person checks."""
+"""Два прогона друг против друга по общим кейсам; выборка, которую проверяет человек."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def run(
     judgements: list[Judgement] | None = None,
     **about: Any,
 ) -> dict[str, Any]:
-    """A run as the runner writes it to its file."""
+    """Прогон в том виде, как стенд записывает его в свой файл."""
     asked = [asdict(judgement) for judgement in judgements or []]
     return {
         "run": {
@@ -61,7 +61,7 @@ def test_only_the_cases_both_ran_are_compared() -> None:
     compared = compare.compare(first, second)
 
     assert (compared["common"], compared["only_first"], compared["only_second"]) == (4, 2, 0)
-    # Over the same four cases: two of four against two of four.
+    # По одним и тем же четырём кейсам: два из четырёх против двух из четырёх.
     cases = compared["cases"]
     assert (cases["first_of"], cases["second_of"], cases["first"], cases["second"]) == (
         4,
@@ -70,7 +70,7 @@ def test_only_the_cases_both_ran_are_compared() -> None:
         0.5,
     )
     assert compared["flips"] == {"better": ["faq-f"], "worse": ["cancel-d"]}
-    # Times are counted as the turns count them, in milliseconds.
+    # Времена считаются так же, как у ходов, — в миллисекундах.
     turn = compared["latency"]["turn_ms"]
     assert (turn["first"], turn["first_p50"], turn["first_p95"]) == (100.0, 100.0, 100.0)
     assert compared["cost"]["difference"] is not None
@@ -83,7 +83,7 @@ def test_a_difference_chance_could_have_made_is_not_called_one() -> None:
 
     compared = compare.compare(first, second)
 
-    # Two cases in both, failed in both: the interval holds zero, and the text says so.
+    # Два кейса в обоих прогонах, провалены в обоих: интервал накрывает ноль, и текст так и говорит.
     assert compared["cases"]["difference"]["sure"] is False
     assert (
         f"{ROW} 0{NB}% (0 из 2) | 0{NB}% (0 из 2) | 0.0 п. п. | 0.0 п. п. … 0.0 п. п. | нет |"
@@ -107,14 +107,14 @@ def test_the_comparison_is_written_to_be_read() -> None:
     for title in ("## Диалоги", "## Проверки", "## Задержки и цена", "## Судья"):
         assert title in text
     assert "## Цена решённого диалога" in text
-    # Nothing went one way or the other: there is no section to list it.
+    # Ничто не разошлось: раздела с перечнем нет.
     assert "Где прогоны разошлись" not in text
-    # Nothing was judged in either run.
+    # Ни в одном прогоне судья не проверил ни одного ответа.
     assert "| Обоснованность ответов | — | — | — | — | — |" in text
 
 
 def test_turns_the_cache_answered_are_left_out_of_the_latency_and_said() -> None:
-    """The cache answers in no time: left in, it would make a run look faster than its model."""
+    """Кэш отвечает мгновенно: внутри него прогон выглядел бы быстрее своей модели."""
     replayed = six()
     for result in replayed[:5]:
         result.turns[0].cached_calls = 1
@@ -130,7 +130,7 @@ def test_turns_the_cache_answered_are_left_out_of_the_latency_and_said() -> None
         "Первый прогон — `first`: стабильный вариант — как он обслуживается; коммит abc1234"
         "; из кэша повторов — 5 ходов, их задержка не сравнивается." in text
     )
-    # The second run asked the model for everything: nothing is said of the cache of it.
+    # Второй прогон спрашивал модель обо всём: о кэше не сказано ничего.
     assert (
         "Второй прогон — `second`: закрытая книга: без базы знаний, модель отвечает из себя; "
         "коммит abc1234." in text
@@ -150,7 +150,7 @@ def test_what_the_judge_said_is_compared_over_the_answers_both_judged() -> None:
         run("first", "stable", six(), mine), run("second", "no-rag", six(), theirs)
     )
 
-    # `faq-g` was not in the first run: only `faq-a` is read in both for the second.
+    # `faq-g` не было в первом прогоне: общим для обоих остаётся только `faq-a`.
     grounded = compared["grounded"]
     assert (grounded["first"], grounded["first_of"], grounded["second"], grounded["second_of"]) == (
         1.0,
@@ -159,7 +159,7 @@ def test_what_the_judge_said_is_compared_over_the_answers_both_judged() -> None:
         1,
     )
     assert grounded["difference"]["difference"] == 1.0
-    # 4.5 in the first against 3 in the second.
+    # 4.5 в первом против 3 во втором.
     assert compared["helpfulness"]["difference"]["difference"] == 1.5
 
 
@@ -189,12 +189,12 @@ def test_the_comparison_is_written_next_to_the_runs(
     assert capsys.readouterr().out.startswith("# Сравнение: stable и no-rag")
 
 
-# --- The report of one run ---
+# --- Отчёт одного прогона ---
 
 
 def test_a_share_is_written_as_it_is_and_never_as_more_than_it_is() -> None:
     assert (pct(1.0), pct(0), pct(0.87)) == (f"100{NB}%", f"0{NB}%", f"87{NB}%")
-    # Rounded, the first would claim everything and the last nothing.
+    # После округления первый заявлял бы всё, а последний — ничего.
     assert (pct(0.996), pct(0.994), pct(0.004)) == (f"99.6{NB}%", f"99{NB}%", f"0.4{NB}%")
 
 
@@ -212,7 +212,7 @@ def test_a_number_comes_with_its_noun_as_russian_counts() -> None:
 
 
 def test_a_report_says_how_many_turns_the_cache_answered() -> None:
-    """Before the figures, not under them: a latency is read over what is left of the turns."""
+    """Перед цифрами, а не под ними: задержка читается по тому, что осталось от ходов."""
     replayed = six()
     replayed[0].turns[0].cached_calls = 1
 
@@ -235,9 +235,9 @@ def test_the_report_says_what_was_reached_what_was_not_and_what_was_not_measured
     assert "> **Прогон без модели.**" in text
     assert "**Коммит:** неизвестен;" in text
     goals = text[text.index("## Итог") : text.index("## По семействам")]
-    # Four of six is below seven in ten: said so, with what it rests on.
+    # Четыре из шести — меньше семи десятых: сказано так, и сразу видно, на чём это основано.
     assert f"{ROW} ≥ 70 % | 67{NB}% (4 из 6) | 30{NB}%–90{NB}% | ✗ |" in goals
-    # Without a model, the time to the first answer is not the model's, and is not scored.
+    # Без модели время до первого ответа не засчитывается модели и не оценивается.
     assert (
         "| p95 времени до первого видимого ответа (`strict`) | ≤ 5 с | 50\u202fмс | n = 6 | — |"
         in goals
@@ -247,7 +247,7 @@ def test_the_report_says_what_was_reached_what_was_not_and_what_was_not_measured
     assert "- `order_status-c` — передано оператору, статус заказа." in failures
     assert "- `cancel-d` — ответ дан, отмена." in failures
     assert "`outcome`: не выполнено." in failures
-    # A dialogue that passed is not among the failures.
+    # Прошедший диалог не входит в список провалов.
     assert "faq-a" not in failures
 
 
@@ -298,11 +298,11 @@ def test_a_report_tells_of_the_judge_and_of_a_hand_check() -> None:
         in checked
     )
     assert "Средняя расшибка в оценке полезности: 1.00." in checked
-    # No case asked for the reason of a hand-over: the question is not in the table.
+    # Ни один кейс не спрашивал причину передачи оператору: вопроса нет в таблице.
     assert "`escalation_reason`" not in text
 
 
-# --- The sample a person checks ---
+# --- Выборка, которую проверяет человек ---
 
 
 def test_the_sample_holds_every_answer_the_judge_doubted_and_a_share_of_the_rest() -> None:
@@ -319,7 +319,7 @@ def test_the_sample_holds_every_answer_the_judge_doubted_and_a_share_of_the_rest
         answer["case_id"] for answer in review.sample(judgements, size=10)
     ]
 
-    # More doubts than the sample holds: the doubts are sampled, and nothing else is.
+    # Сомнений больше, чем вмещает выборка: в выборку попадают только сомнения.
     doubts = [
         judged("faq-x", groundedness="unsupported"),
         judged("faq-y", groundedness="partial"),
@@ -351,7 +351,7 @@ def test_the_sample_is_written_to_be_filled_in_and_read_back(tmp_path: Path) -> 
     written = path.read_text(encoding="utf-8")
     assert "| faq-a#0 |  |  |  |" in written and "| faq-b#0 |  |  |  |" in written
     assert "Судья: не обоснован; «60 дней»; полезность 2 — выдумка" in written
-    # Nothing filled in yet: the rows as they were written out say nothing.
+    # Пока ничего не заполнено: строки как были выписаны, так ничего и не говорят.
     assert review.read_sample(path) == {}
 
     filled = written.replace("| faq-a#0 |  |  |  |", "| faq-a#0 | supported | 3 | спорно |")
@@ -361,7 +361,7 @@ def test_the_sample_is_written_to_be_filled_in_and_read_back(tmp_path: Path) -> 
 
     assert review.read_sample(path) == {
         "faq-a#0": {"groundedness": "supported", "helpfulness": 3, "note": "спорно"},
-        # A word that is not a verdict and a score out of range are left unanswered.
+        # Слово не из вердиктов и оценка вне диапазона остаются без ответа.
         "faq-b#0": {"groundedness": "", "helpfulness": None, "note": ""},
         "faq-c#0": {"groundedness": "partial", "helpfulness": 4, "note": "лишняя строка"},
     }
@@ -377,18 +377,18 @@ def test_agreement_with_a_person_is_counted_over_what_the_person_checked() -> No
         ("partial", 3),
     ]
     judgements = [judged(f"c{n}", groundedness=g, helpfulness=h) for n, (g, h) in enumerate(said)]
-    # The table names an answer by its case and its turn.
+    # Ответ в таблице назван по кейсу и ходу.
     human = {
         f"c{n}#0": {"groundedness": g, "helpfulness": h, "note": ""}
         for n, (g, h) in enumerate(said)
     }
-    # The person reads the third as grounded and finds the first less helpful; the fifth
-    # is not reached.
+    # Человек считает третий ответ обоснованным и находит
+    # первый менее полезным; до пятого дело не доходит.
     human["c2#0"]["groundedness"] = "supported"
     human["c0#0"]["helpfulness"] = 4
     del human["c4#0"]
 
-    # Chance alone would give the same share on these margins: kappa is zero.
+    # При таких крайних даже случайность дала бы ту же долю: каппа равна нулю.
     assert review.agreement(judgements, human) == {
         "of": 4,
         "verdicts_of": 4,
@@ -402,10 +402,10 @@ def test_agreement_with_a_person_is_counted_over_what_the_person_checked() -> No
 
 def test_kappa_is_agreement_beyond_chance_and_nothing_where_it_is_undefined() -> None:
     assert review._kappa([("a", "a"), ("a", "a"), ("b", "b"), ("b", "a")]) == 0.5
-    # All of one kind on both sides: chance alone would give the same agreement.
+    # С обеих сторон все суждения одного рода: даже случайность дала бы то же согласие.
     assert review._kappa([("a", "a"), ("a", "a")]) is None
     assert review._kappa([]) is None
-    # Two of three agree, where chance alone would give four in nine.
+    # Согласны два из трёх, хотя чистая случайность дала бы четыре из девяти.
     assert review._kappa([("a", "a"), ("b", "b"), ("a", "b")]) == 0.4
 
 
@@ -424,11 +424,11 @@ def test_a_filled_sample_is_read_into_the_report(
     sample = tmp_path / "sample.md"
     directory = _written(tmp_path, [judged("faq-a", groundedness="supported", helpfulness=5)])
 
-    # First the sample is written out, for a person to fill in.
+    # Сначала выборка выписывается — чтобы человек её заполнил.
     assert review.main(["r", "--sample", str(sample)]) == 0
     assert "1 answers in" in capsys.readouterr().out
 
-    # Nothing filled in: nothing is read back.
+    # Ничего не заполнено: читать обратно нечего.
     assert review.main(["r", "--read", "--sample", str(sample)]) == 1
     assert "nothing filled in" in capsys.readouterr().err
     assert not (directory / "review.json").exists()

@@ -1,8 +1,8 @@
-"""Reads the prices of the models in use from the router into config/pricing.yaml.
+"""Читает цены используемых моделей из роутера в config/pricing.yaml.
 
-The router bills in roubles and lists its prices per token in a public model list. The catalogue
-keeps them in dollars per million tokens at the rate of the Central Bank of the day, and says
-when and at what rate it was read. Run it when the price list or the rate moves:
+Роутер выставляет счета в рублях и публикует цены за токен в открытом списке моделей. Каталог
+хранит их в долларах за миллион токенов по курсу Центрального банка на день чтения и говорит,
+когда и по какому курсу он прочитан. Запускайте скрипт, когда сдвигается список цен или курс:
 
     uv run python scripts/sync_pricing.py             the rate of the Central Bank
     uv run python scripts/sync_pricing.py --rate 80   offline, or at a rate of one's own
@@ -26,17 +26,18 @@ from app.config import Settings
 
 CATALOG = Path(__file__).resolve().parents[1] / "config" / "pricing.yaml"
 CBR_DAILY = "https://www.cbr.ru/scripts/XML_daily.asp?date_req={day:02d}/{month:02d}/{year}"
-#: How the Central Bank names the dollar.
+#: Как Центральный банк называет доллар.
 DOLLAR = "R01235"
 TIMEOUT = 30
 
-#: A field of the catalogue, and the field of the router's price it is read from.
+#: Поле каталога и поле цены роутера, из которого оно читается.
 FIELDS = {
     "input_cache_hit": "input_cache_read",
     "input_cache_miss": "prompt",
     "output": "completion",
 }
-#: How far a price may lie from the catalogue's before `--check` calls it moved, as a share.
+#: Допуск в долях: как далеко цена может отстоять от
+#: каталоговой, прежде чем `--check` назовёт её сдвинувшейся.
 TOLERANCE = 0.01
 
 Price = Mapping[str, float]
@@ -55,21 +56,21 @@ HEADER = """\
 
 
 def fetch(url: str, encoding: str = "utf-8") -> str:
-    """The site of the Central Bank answers 404 to a client without a name, and writes in
-    windows-1251; the router answers in UTF-8."""
+    """Сайт Центрального банка отвечает 404 клиенту без
+    User-Agent и пишет в windows-1251; роутер отвечает в UTF-8."""
     request = urllib.request.Request(url, headers={"User-Agent": "support-bot-pricing"})
     with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
         return response.read().decode(encoding)
 
 
 def router_prices(base_url: str) -> dict[str, dict[str, float]]:
-    """The id and the price per token of every model the router lists."""
+    """Идентификатор и цена за токен каждой модели из списка роутера."""
     listed = json.loads(fetch(f"{base_url.rstrip('/')}/models"))["data"]
     return {model["id"]: dict(model.get("pricing") or {}) for model in listed}
 
 
 def central_bank_rate(day: date) -> float:
-    """Roubles for a dollar, as the Central Bank set them for `day`."""
+    """Рублей за доллар, как их задал Центральный банк на `day`."""
     xml = fetch(CBR_DAILY.format(day=day.day, month=day.month, year=day.year), "windows-1251")
     found = re.search(rf'<Valute ID="{DOLLAR}">.*?<Value>([\d,]+)</Value>', xml, re.DOTALL)
     if found is None:
@@ -78,8 +79,8 @@ def central_bank_rate(day: date) -> float:
 
 
 def to_dollars(price: Price, rate: float) -> dict[str, float]:
-    """Roubles per token into dollars per million tokens. A price with no field for a cache
-    hit costs the same for a hit as for a miss."""
+    """Рубли за токен пересчитываются в доллары за миллион токенов. У цены
+    без поля для попадания в кэш попадание стоит столько же, сколько промах."""
     dollars = {
         field: price[source] * 1_000_000 / rate
         for field, source in FIELDS.items()
@@ -90,7 +91,7 @@ def to_dollars(price: Price, rate: float) -> dict[str, float]:
 
 
 def dearest(models: Mapping[str, Price]) -> dict[str, float]:
-    """Never cheaper than any model, in every field: what a model missing from the list costs."""
+    """В каждом поле не дешевле ни одной модели: во что обходится модель, которой нет в списке."""
     return {field: max(price[field] for price in models.values()) for field in FIELDS}
 
 
@@ -107,7 +108,7 @@ def render(source: Mapping[str, Any], models: Mapping[str, Price]) -> str:
 
 
 def report(catalog: Mapping[str, Any], fresh: Mapping[str, Price]) -> int:
-    """What differs from the catalogue, a line each; 1 when anything does."""
+    """Что разошлось с каталогом, по строке на каждое; 1, если разошлось хоть что-то."""
     known = catalog["models"]
     moved = [
         f"{name}: {field} {known[name][field]} -> {price[field]}"

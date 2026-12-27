@@ -1,1 +1,1 @@
-"""Prompt files and the registry that renders them."""
+"""Файлы промптов и реестр, который их собирает."""

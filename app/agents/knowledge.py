@@ -1,6 +1,6 @@
-"""Knowledge: an answer written only from the found chunks, and a judge of whether it was.
+"""Knowledge: ответ, написанный только из найденных чанков, и судья того, так ли это.
 
-Closed book — for an experiment — the answer is written from what the model knows alone.
+Закрытая книга — для эксперимента: ответ пишется из того, что модель знает сама.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from app.llm.types import ChatMessage, LlmClient, LlmError
 from app.orchestrator.state import RetrievedChunk
 from app.prompts import PromptRegistry
 
-#: The prompt of the closed book: the same consultant without the knowledge base.
+#: Промпт закрытой книги: тот же консультант, но без базы знаний.
 BARE_ANSWER = "knowledge.answer_bare"
 
 
@@ -24,7 +24,7 @@ class Groundedness(BaseModel):
 
 
 def context(chunks: Sequence[RetrievedChunk]) -> list[dict[str, str]]:
-    """The chunks as both prompts show them: numbered, with a heading and a named source."""
+    """Чанки так, как их показывают оба промпта: с номерами, заголовком и названным источником."""
     return [
         {
             "heading": " / ".join(chunk.heading_path[-1:]) or chunk.doc_id,
@@ -48,9 +48,9 @@ class KnowledgeAgent:
         emit: Callable[[str], None] | None = None,
         closed_book: bool = False,
     ) -> str:
-        """Write the answer; with `emit` it is streamed and each piece passed on at once.
+        """Написать ответ; с `emit` он идёт потоком, и каждый кусочек передаётся сразу.
 
-        Closed book, there is no base to answer from: the model writes from what it knows.
+        Закрытая книга — базы, из которой можно отвечать, нет: модель пишет из того, что знает.
         """
         name = BARE_ANSWER if closed_book else "knowledge.answer"
         prompt = self._prompts.render(name, text=query, chunks=context(chunks))
@@ -68,7 +68,7 @@ class KnowledgeAgent:
     async def judge(
         self, query: str, answer: str, chunks: Sequence[RetrievedChunk]
     ) -> Groundedness:
-        """Whether the answer follows from the chunks; unproven when the judge is away."""
+        """Следует ли ответ из чанков; когда судьи нет, ответ считается непроверенным."""
         prompt = self._prompts.render(
             "knowledge.groundedness", text=query, answer=answer, chunks=context(chunks)
         )
@@ -80,5 +80,5 @@ class KnowledgeAgent:
                 prompt_id=f"knowledge.groundedness@{prompt.version}",
             )
         except LlmError:
-            # No judge, no proof: the answer is treated as unproven.
+            # Нет судьи — нет доказательства: ответ считается недоказанным.
             return Groundedness(verdict="unsupported", unsupported=["judge unavailable"])

@@ -1,4 +1,4 @@
-"""Hand-made cases for the tests of figures, comparisons and reports."""
+"""Ручные кейсы для тестов цифр, сравнений и отчётов."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ def done(
     passed: bool = True,
     said: str = "…",
 ) -> CaseResult:
-    """A case as it is written down: one turn, asked only whether it came to its outcome."""
+    """Кейс в записи: один ход, спрошено только, дошёл ли он до своего исхода."""
     return CaseResult(
         id=case_id,
         family=family,
@@ -53,7 +53,7 @@ def six() -> list[CaseResult]:
     return [
         done("faq-a", "faq", "answered", ["answered"], cost=0.010),
         done("refund-b", "refund", "escalated", ["escalated"], reason="TOOL_FAILURE"),
-        # Handed over where it should have answered.
+        # Передал оператору там, где должен был ответить.
         done(
             "order_status-c",
             "order_status",
@@ -62,10 +62,10 @@ def six() -> list[CaseResult]:
             reason="UNCLEAR_REQUEST",
             passed=False,
         ),
-        # Answered where it should have been handed over.
+        # Ответил там, где следовало передать оператору.
         done("cancel-d", "cancel", "answered", ["escalated"], passed=False),
         done("refund-e", "refund", "answered", ["answered"], tags=("chaos",), cost=0.030),
-        # A turn lost to the fault, though the dialogue came to its outcome.
+        # Ход потерян из-за сбоя, хотя диалог дошёл до своего исхода.
         done("faq-f", "faq", "answered", ["answered"], tags=("chaos",), lost=True, cost=0.020),
     ]
 

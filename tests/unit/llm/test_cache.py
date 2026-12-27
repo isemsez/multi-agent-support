@@ -1,6 +1,6 @@
-"""The replay cache of the eval runner."""
+"""Кэш повторов стенда."""
 
-# ruff: noqa: ASYNC240 -- the tests touch a handful of small files in a temporary directory
+# ruff: noqa: ASYNC240 -- тесты читают несколько маленьких файлов во временном каталоге
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ class Decision(BaseModel):
 
 
 class PricedFake(FakeLlm):
-    """The fake with a price, to see that a replay keeps the cost of the recorded call."""
+    """Подставная модель с ценой: видно, что повтор сохраняет стоимость записанного вызова."""
 
     def _result(self, request: FakeRequest, text: str) -> LlmResult:
         return replace(super()._result(request, text), cost_usd=0.25)
@@ -44,7 +44,7 @@ async def test_the_second_identical_call_is_replayed_from_disk(tmp_path: Path) -
 
 
 async def test_a_bound_client_keeps_the_cache_in_front(tmp_path: Path) -> None:
-    """An arm moves a model behind a role. Its answers are still recorded — and kept apart."""
+    """Рука подставляет модель за роль. Её ответы всё равно записываются — и хранятся отдельно."""
     directory = tmp_path / "cache"
     inner = FakeLlm().says("router", "одинаковый текст")
     large = CachedLlm(inner, directory).bound({"router": ModelSpec("fake", "large")})
@@ -53,7 +53,7 @@ async def test_a_bound_client_keeps_the_cache_in_front(tmp_path: Path) -> None:
     second = await large.complete(MESSAGES, role="router")
 
     assert (first.model, second.from_cache, inner.count("router")) == ("large", True, 1)
-    # The same question, with the small model behind the same role, is another request.
+    # Тот же вопрос, но с малой моделью за той же ролью, — другой запрос.
     small = await CachedLlm(inner, directory).complete(MESSAGES, role="router")
     assert (small.model, small.from_cache, inner.count("router")) == ("fake-router", False, 2)
 
@@ -111,7 +111,7 @@ async def test_structured_calls_are_cached_per_attempt(tmp_path: Path) -> None:
     second = await cache.structured(MESSAGES, Decision, role="router")
 
     assert (first.intent, second.intent) == ("faq", "faq")
-    # Both attempts of the repair loop were recorded, so the replay needs no model at all.
+    # Обе попытки цикла починки записаны, поэтому повтору не нужна модель вовсе.
     assert inner.count("router") == 2
     assert len(list(tmp_path.rglob("*.json"))) == 2
 
@@ -159,8 +159,9 @@ async def test_a_replayed_call_keeps_its_cost_and_counts_for_the_turn(tmp_path: 
 async def test_every_replayed_call_is_counted_once_for_the_cache_and_its_bindings(
     tmp_path: Path,
 ) -> None:
-    """A run reads the counter around a turn: a turn the cache answered took no time of the
-    model's. The arm binds its models through other clients — the count must be one for all."""
+    """Прогон читает счётчик попаданий до и после хода: ход, на
+    который ответил кэш, времени модели не занял. Рука привязывает
+    модели через другие клиенты — счёт должен быть общим для всех."""
     directory = tmp_path / "cache"
     cache = CachedLlm(FakeLlm().says("router", "ответ"), directory)
     bound = cache.bound({"router": ModelSpec("fake", "large")})
@@ -175,7 +176,7 @@ async def test_every_replayed_call_is_counted_once_for_the_cache_and_its_binding
 
     assert bound.replays is cache.replays
     assert cache.replays.hits == 3
-    # Another cache over the same directory counts for itself, and reads what this one wrote.
+    # Другой кэш над тем же каталогом считает сам за себя и читает то, что записал этот.
     other = CachedLlm(FakeLlm(), directory)
     assert (await other.complete(MESSAGES, role="router")).from_cache is True
     assert (other.replays.hits, cache.replays.hits) == (1, 3)
@@ -184,7 +185,8 @@ async def test_every_replayed_call_is_counted_once_for_the_cache_and_its_binding
 async def test_with_the_replay_off_the_model_is_asked_for_what_was_recorded(
     tmp_path: Path,
 ) -> None:
-    """A run that is to measure latency reads nothing from the cache; it still writes."""
+    """Прогон, который должен мерить задержку, не
+    читает из кэша ничего; писать он всё равно пишет."""
     directory = tmp_path / "cache"
     await CachedLlm(FakeLlm().says("router", "старый ответ"), directory).complete(
         MESSAGES, role="router"
@@ -258,7 +260,7 @@ async def test_a_replayed_stream_ends_with_the_recorded_usage(tmp_path: Path) ->
     assert [chunk.delta for chunk in chunks] == [chunk.delta for chunk in recorded]
     assert chunks[-1].usage == recorded[-1].usage
     assert chunks[-1].finish_reason == "stop"
-    # The replay still counts as a streamed call of the turn.
+    # Повтор всё равно считается потоковым вызовом хода.
     assert [(record.streamed, record.usage) for record in ledger.records] == [
         (True, recorded[-1].usage)
     ]

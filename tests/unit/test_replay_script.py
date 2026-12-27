@@ -1,4 +1,4 @@
-"""The script that sends dialogues to the application, against an application made of a script."""
+"""Скрипт, который шлёт диалоги в приложение, против приложения, собранного из скрипта."""
 
 from __future__ import annotations
 
@@ -24,7 +24,8 @@ CONFIRMATION = "Оформить возврат 7 990 ₽ за заказ ORD-10
 
 
 def stream(*events: tuple[str, dict[str, Any]], air: bool = True) -> str:
-    """A turn's answer as the application streams it; `air` keeps the comment that keeps it open."""
+    """Ответ хода в том виде, как приложение его стримит;
+    `air` сохраняет комментарий, который держит поток открытым."""
     lines = [": keep-alive", ""] if air else []
     for name, payload in events:
         lines += [f"event: {name}", f"data: {json.dumps(payload, ensure_ascii=False)}", ""]
@@ -53,9 +54,9 @@ def asked(text: str, waiting: str, kind: str = "question") -> str:
 
 
 class App:
-    """What the application answers, from a script: one item per message, in the order they come.
+    """Что отвечает приложение, по скрипту: один пункт на сообщение, в порядке поступления.
 
-    An item is the text of a stream, or a status with the body that comes with it — a refusal.
+    Пункт — это текст потока или статус с телом; второе — отказ.
     """
 
     def __init__(
@@ -124,12 +125,12 @@ def test_the_lines_of_the_plan_come_first_and_then_the_bot_is_answered() -> None
         {"reason": "Не подошёл размер", "confirmation": "Да, подтверждаю"},
     )
 
-    # What was written for the dialogue is said whatever the bot asked for.
+    # Клиент говорит то, что записано для диалога, что бы ни спрашивал бот.
     assert customer.next("slot", ORDER_QUESTION, refused=0) == "Да"
     assert customer.next("slot", ORDER_QUESTION, refused=0) == "ORD-1001"
     assert customer.next("slot", REASON_QUESTION, refused=0) == "Не подошёл размер"
     assert customer.next("confirmation", CONFIRMATION, refused=0) == "Да, подтверждаю"
-    # Asked for what the plan has no answer to, the customer has nothing to say.
+    # Когда бот спрашивает то, чего нет в плане, клиенту нечего ответить.
     assert customer.next("human_approval", "Одобрено?", refused=0) is None
 
 
@@ -137,11 +138,11 @@ def test_at_a_failure_the_customer_clicks_what_the_bot_offered() -> None:
     customer = Customer("Отмените заказ ORD-1003", [], {})
     question = "Сервис заказов не отвечает. Повторить попытку, передать обращение оператору?"
 
-    # One more try; then a person.
+    # Ещё одна попытка; затем человек.
     assert customer.next("failure_choice", question, refused=0) == replay.RETRY
     assert customer.next("failure_choice", question, refused=1) == replay.ESCALATE
 
-    # Both are on the buttons the bot shows, and the rules read them as retry and hand-over.
+    # Оба на кнопках, которые показывает бот, и правила читают их как повтор и передачу оператору.
     labels = {option.value: option.label for option in FAILURE_OPTIONS}
     assert (labels["retry"], labels["escalate"]) == (replay.RETRY, replay.ESCALATE)
     assert not any(rule(replay.RETRY) for rule in (wants_human, withdraws, closes, names_operator))
@@ -184,7 +185,7 @@ async def test_the_limit_of_the_minute_is_waited_out_and_the_same_sent_again(
         what, _ = await _send(client, "conv-1", "Где мой заказ?")
 
     assert what["outcome"] == "answered"
-    # Nothing ran on the refusals, so the message went again — three times the same.
+    # На отказах ничего не запускалось, поэтому сообщение ушло снова — три раза одно и то же.
     assert app.sent == [{"text": "Где мой заказ?"}] * 3
 
 
@@ -275,7 +276,8 @@ async def test_what_the_worker_made_of_each_turn_is_kept_with_the_turn() -> None
     assert [turn.shadow for turn in played.turns] == [
         {"result": "compared", "diff": []},
         {"result": "compared", "diff": ["outcome"]},
-        # The worker had nothing for the third turn in the time given: said so, and kept.
+        # Воркер не успел обработать третий ход за отведённое
+        # время: об этом сказано, и результат сохранён.
         {"result": "not in time", "diff": []},
     ]
     assert replay.line(played).endswith("  shadow: {'compared': 2, 'not in time': 1} on outcome")
@@ -292,7 +294,8 @@ async def test_a_case_that_falls_silent_is_stopped_by_the_customer() -> None:
 
 @pytest.mark.parametrize("token", [None, "not-the-token"])
 async def test_a_shadow_that_cannot_be_read_is_off_and_the_reason_kept(token: str | None) -> None:
-    """Without a token the admin API is not asked; with another one it refuses — off too."""
+    """Без токена к admin API не обращаются; с чужим
+    токеном он отвечает отказом — как когда он выключен."""
     app = App([answered("…")], shadow=True)
 
     async with client_for(app) as client:

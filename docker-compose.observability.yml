@@ -1,10 +1,10 @@
-# Overlay for `make obs`: traces, metrics and dashboards. Ports are on 127.0.0.1 only.
+# Overlay для `make obs`: трейсы, метрики и дашборды. Порты открыты только на 127.0.0.1.
 #
-# Images are pinned by version: a moved `latest` once turned authentication on in Phoenix
-# overnight, and every trace came back 401.
+# Образы закреплены по версии: уплывший `latest` может за ночь
+# включить аутентификацию в Phoenix, и все трейсы вернутся с 401.
 #
-# Prometheus config is bound per mode, chosen by PROMETHEUS_CONFIG: dev scrapes the host app,
-# demo (make demo) the services of the project. The dev mode is the default.
+# Конфигурация Prometheus выбирается через PROMETHEUS_CONFIG: dev опрашивает
+# приложение на хосте, demo (make demo) — сервисы проекта. Режим по умолчанию — dev.
 services:
   phoenix:
     image: arizephoenix/phoenix:22.1.0
@@ -12,7 +12,8 @@ services:
       - "127.0.0.1:6006:6006"
     environment:
       PHOENIX_WORKING_DIR: /home/phoenix
-      # A demo on a developer's machine: no accounts to make. Reachable from this host only.
+      # Демо на машине разработчика: учётные записи
+      # заводить не нужно. Доступно только с этого хоста.
       PHOENIX_ENABLE_AUTH: "false"
     volumes:
       - phoenix-data:/home/phoenix

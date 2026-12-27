@@ -1,4 +1,4 @@
-"""Action agent: patterns first, the model only for what patterns cannot read."""
+"""Агент действий: сначала шаблоны, модель только для того, чего шаблоны не разобрали."""
 
 from __future__ import annotations
 

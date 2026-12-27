@@ -1,7 +1,7 @@
-"""Replay cache for evaluations: a repeated run costs nothing and changes nothing.
+"""Кэш повторов для оценок: повторный прогон ничего не стоит и ничего не меняет.
 
-A replayed call takes no time, so it would flatter the latency of a turn it was part of: the
-cache counts what it answered, and a run leaves those turns out of its latency.
+Повторённый вызов не занимает времени и приукрасил бы задержку хода, в который
+он вошёл. Кэш считает свои ответы, а прогон исключает такие ходы из задержки.
 """
 
 from __future__ import annotations
@@ -36,14 +36,14 @@ T = TypeVar("T", bound=BaseModel)
 
 @dataclass
 class Replays:
-    """How many calls a cache answered itself. One for a cache and for every binding of it, so
-    that a run can read it around a turn and know what the turn did not ask the model."""
+    """Сколько вызовов кэш ответил сам. Счётчик один на кэш и на каждую его привязку,
+    чтобы прогон мог прочитать его вокруг хода и узнать, какие вызовы не дошли до модели."""
 
     hits: int = 0
 
 
 class CachedLlm(LlmClient):
-    """Each answer is recorded under the key of its request and replayed on the next hit."""
+    """Каждый ответ записывается под ключом своего запроса и повторяется при следующем попадании."""
 
     def __init__(
         self,
@@ -55,28 +55,30 @@ class CachedLlm(LlmClient):
     ) -> None:
         self._inner = inner
         self._directory = directory
-        #: Off: nothing is read, and everything is still written — for a run that wants every
-        #: answer fresh. A replayed call costs what it cost; it takes no time at all.
+        #: Выключено: ничего не читается, но всё по-прежнему записывается
+        #: — для прогона, где все ответы должны быть свежими. Повторённый
+        #: вызов стоит столько, сколько стоил; времени не занимает вовсе.
         self._replay = replay
         self.replays = replays if replays is not None else Replays()
 
     @property
     def reads_cache(self) -> bool:
-        """Whether a recorded answer is replayed, or the model is asked for every one."""
+        """Повторяется ли записанный ответ, или модель спрашивают о каждом вызове."""
         return self._replay
 
     def model_for(self, role: ModelRole) -> ModelSpec:
         return self._inner.model_for(role)
 
     def bound(self, models: Mapping[ModelRole, ModelSpec]) -> CachedLlm:
-        """The cache stays in front whichever models sit behind the roles. The key of a request
-        holds its model, so an arm is replayed only what that same arm was answered."""
+        """Кэш остаётся впереди, какие бы модели ни стояли за ролями. Ключ запроса
+        хранит свою модель, поэтому руке повторяется только то, что ответили той же руке."""
         return CachedLlm(
             self._inner.bound(models), self._directory, replay=self._replay, replays=self.replays
         )
 
     async def _entry(self, request: dict[str, Any]) -> dict[str, Any] | None:
-        """What was recorded for a request, unless this client asks the model for everything."""
+        """Что было записано для запроса, если этот
+        клиент не спрашивает модель при каждом вызове."""
         if not self._replay:
             return None
         entry = await asyncio.to_thread(_read, self._path(request))
@@ -147,7 +149,7 @@ class CachedLlm(LlmClient):
             temperature=temperature,
             max_tokens=max_tokens,
         ):
-            # Only a finished stream is worth replaying, and it arrives with its usage.
+            # Повторять стоит только завершённый поток, и он приходит вместе со своим usage.
             if chunk.usage is not None and not chunk.delta:
                 stored = {
                     "text": text,
@@ -239,7 +241,7 @@ def _replay(
 ) -> LlmResult:
     stored = entry["response"]
     usage = Usage(**stored["usage"])
-    # A replayed call still counts for the turn at the price it cost when it was recorded.
+    # Повторённый вызов всё равно учитывается в ходу по той цене, которая была при записи.
     report(
         LlmCallRecord(
             role=role,
@@ -269,7 +271,7 @@ def _read(path: Path) -> dict[str, Any] | None:
     try:
         entry: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        # A missing or corrupt entry is a miss.
+        # Отсутствующая или повреждённая запись — это промах.
         return None
     return entry
 

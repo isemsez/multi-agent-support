@@ -1,13 +1,13 @@
-"""Canary: the candidate is watched while it serves, and rolled back when it does worse.
+"""Canary: за кандидатом следят, пока он обслуживает, и откатывают его, когда он справляется хуже.
 
-Every so often the last turns of the candidate are set against the last turns of the stable
-variant, both counted from the moment the candidate was raised. The candidate is rolled back
-when it does worse by a margin that matters, in a way that chance does not explain.
+Время от времени последние ходы кандидата сравнивают с последними ходами стабильного
+варианта, считая и те и другие с момента подъёма кандидата. Кандидата откатывают,
+когда он хуже на разницу, которая ощутима для клиента и которую не объясняет случай.
 
-Two guards keep a good candidate in service. A share is not compared before each side has run
-enough turns. And a gap is not held against the candidate while two shares that far apart could
-have come from one and the same luck: with a few dozen turns a gap of ten points in a hundred is
-ordinary. One look asks for more than a single test would, for a rollout is looked at many times.
+Две защиты удерживают хорошего кандидата в работе. Доли не сравнивают, пока каждая сторона не
+прогнала достаточно ходов. И разницу не ставят кандидату в вину, пока обе доли могли выпасть
+из одной и той же удачи. На нескольких десятках ходов разрыв в десять процентных пунктов —
+обычное дело. Взгляд здесь строже, чем одиночный тест: за внедрением следят много раз подряд.
 """
 
 from __future__ import annotations
@@ -31,25 +31,25 @@ from app.state.repositories import Store
 
 log = structlog.get_logger(__name__)
 
-#: How many turns of each variant one look reads.
+#: Сколько ходов каждого варианта читает один взгляд.
 WINDOW = 50
-#: How often the traffic is looked at.
+#: Как часто смотрят на трафик.
 EVERY = timedelta(seconds=30)
-#: Turns each side must have run before anything is concluded.
+#: Сколько ходов должна прогнать каждая сторона, прежде чем делать выводы.
 MIN_SAMPLE = 20
-#: A gap in the share of turns, in points of a hundred, that matters to a customer.
+#: Разрыв в доле ходов, в процентных пунктах, который ощутим для клиента.
 MARGIN = Fraction(1, 10)
-#: The probability of a gap this large that one look is willing to put down to chance.
+#: Вероятность столь большого разрыва, при которой взгляд ещё готов списать его на случай.
 CHANCE = 0.01
 
-#: What counts for the customer: a question answered, an action done.
+#: Что считается для клиента: ответ на вопрос, выполненное действие.
 SUCCESS = frozenset({"answered", "action_created"})
 Verdict = Literal["serving", "few_turns", "rolled_back"]
 
 
 @dataclass(frozen=True, slots=True)
 class Figures:
-    """How one variant fared over its last turns."""
+    """Как вариант показал себя на своих последних ходах."""
 
     variant: str
     turns: int = 0
@@ -75,12 +75,12 @@ class Figures:
 
 @dataclass(frozen=True, slots=True)
 class Look:
-    """What one look at the traffic said."""
+    """Что показал один взгляд на трафик."""
 
     candidate: Figures
     stable: Figures
     verdict: Verdict
-    #: Why the candidate was rolled back, in words, when it was.
+    #: Если кандидата откатили — почему, словами.
     reason: str | None = None
     at: datetime | None = None
 
@@ -104,31 +104,33 @@ def figures(variant: str, outcomes: Sequence[str]) -> Figures:
 
 
 def chance(better: int, better_of: int, worse: int, worse_of: int) -> float:
-    """How likely two shares this far apart are if both are draws from one and the same luck.
+    """Насколько вероятно, что две доли разойдутся так
+    далеко, если обе они — выборки из одной и той же удачи.
 
-    One count out of each; the probability of a gap at least this wide on the side that hurts.
+    По одному числу от каждой стороны; вероятность того,
+    что разрыв на невыгодной стороне окажется не меньше.
     """
     if not better_of or not worse_of:
         return 1.0
     pooled = (better + worse) / (better_of + worse_of)
     spread = math.sqrt(pooled * (1 - pooled) * (1 / better_of + 1 / worse_of))
     if spread == 0:
-        # Both all or nothing: the gap is either everything or nothing at all.
+        # Обе доли — «всё или ничего»: разрыв равен либо всему, либо ничему.
         return 0.0 if better / better_of != worse / worse_of else 1.0
     z = (better / better_of - worse / worse_of) / spread
     return 0.5 * math.erfc(z / math.sqrt(2))
 
 
 def judge(candidate: Figures, stable: Figures) -> tuple[Verdict, str | None]:
-    """Say of two sets of figures whether the candidate may go on serving.
+    """Сказать по двум наборам цифр, может ли кандидат продолжать обслуживать.
 
-    Worse by a margin that matters, in a way chance does not explain: rolled back. Anything
-    else goes on serving, a candidate that does better included.
+    Если хуже на ощутимую разницу, которую не объясняет случай, — откат. Во всех остальных
+    случаях кандидат продолжает обслуживать, включая кандидата, который справляется лучше.
     """
     if min(candidate.turns, stable.turns) < MIN_SAMPLE:
         return "few_turns", None
-    # Shares as exact fractions: seventeen of twenty against fifteen of twenty is a gap of
-    # exactly ten points in a hundred, and floats would make it a hair less.
+    # Доли как точные дроби: семнадцать из двадцати против пятнадцати из двадцати — это разрыв
+    # ровно в десять процентных пунктов. Числа с плавающей точкой дали бы на волосок меньше.
     lost = _share(stable.succeeded, stable.turns) - _share(candidate.succeeded, candidate.turns)
     if (
         lost >= MARGIN
@@ -156,7 +158,7 @@ def _share(count: int, of: int) -> Fraction:
 
 
 class Canary:
-    """Looks at the traffic of the candidate, and rolls it back when it does worse."""
+    """Смотрит на трафик кандидата и откатывает его, когда он справляется хуже."""
 
     def __init__(
         self,
@@ -172,15 +174,15 @@ class Canary:
         self.every = every
         self.window = window
         self._now = now
-        #: The last look, for whoever shows the state of the rollout.
+        #: Последний взгляд — для тех, кто показывает состояние внедрения.
         self.last: Look | None = None
 
     async def check(self) -> Look | None:
-        """Look once. `None` when no candidate is in service."""
+        """Один взгляд. `None`, когда кандидата нет в работе."""
         flags = await self.releases.flags.all()
         if not flags.candidate_live or flags.candidate.raised_at is None:
             return None
-        # Counted from the moment the candidate was raised, on both sides: the same traffic.
+        # Обе стороны считают с момента подъёма кандидата: трафик один и тот же.
         since = flags.candidate.raised_at
         store = Store(self._db)
         name = flags.candidate.variant
@@ -210,8 +212,8 @@ class Canary:
         return look
 
     async def watch(self, stop: asyncio.Event) -> None:
-        """Look every so often until `stop` is set. A look that fails costs its log line, and
-        the next look follows."""
+        """Смотрит время от времени, пока не установлен `stop`. Неудачный
+        взгляд стоит только строки в логе, за ним приходит следующий."""
         while not stop.is_set():
             try:
                 await self.check()

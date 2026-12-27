@@ -1,4 +1,4 @@
-"""Refund storage: a JSON file with at most one refund per order."""
+"""Хранилище возвратов: JSON-файл, на заказ приходится максимум один возврат."""
 
 from __future__ import annotations
 
@@ -69,7 +69,8 @@ class RefundLedger:
         return any(refund.order_id == order_id for refund in self._refunds)
 
     def create(self, order: Order, amount: float) -> Refund:
-        # Business invariant: one refund per order, whatever idempotency keys were used.
+        # Бизнес-инвариант: один возврат на заказ, какими
+        # бы ключами идемпотентности ни пользовались.
         if self.has(order.id):
             raise ServiceError(409, "ALREADY_REFUNDED", "The order already has a refund")
         refund = Refund(

@@ -1,4 +1,4 @@
-"""Prompt files: front matter, version choice, template variables."""
+"""Файлы промптов: front matter, выбор версии, переменные шаблона."""
 
 from __future__ import annotations
 
@@ -73,9 +73,9 @@ def test_the_versions_of_a_variant_are_a_view_of_the_same_prompts(tmp_path: Path
 
     candidate = registry.with_versions({"p": 1})
 
-    assert candidate.render("p").version == 1  # the version the variant names
-    assert candidate.render("q").version == 1  # a prompt it does not name keeps the latest
-    assert registry.render("p").version == 2  # the registry itself is as it was
+    assert candidate.render("p").version == 1  # версия, которую называет вариант
+    assert candidate.render("q").version == 1  # промпт, которого оно не называет, держит последнюю
+    assert registry.render("p").version == 2  # сам реестр остался как был
     assert registry.ids() == ["p", "q"]
     assert registry.active_versions() == {"p": 2, "q": 1}
     assert candidate.active_versions() == {"p": 1, "q": 1}

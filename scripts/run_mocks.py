@@ -1,4 +1,4 @@
-"""Run both mock services as separate processes until Ctrl+C."""
+"""Запустить оба mock-сервиса отдельными процессами до Ctrl+C."""
 
 from __future__ import annotations
 

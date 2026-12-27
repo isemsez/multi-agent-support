@@ -1,4 +1,4 @@
-"""A client bound to other models behind some roles: what a variant does to the agents."""
+"""Клиент, привязанный к другим моделям за ролями: что вариант делает с агентами."""
 
 from __future__ import annotations
 
@@ -28,9 +28,9 @@ async def test_the_bound_client_sends_the_model_of_the_variant_for_its_role(
     result = await client.bound({"router": LOCAL}).complete(MESSAGES, role="router")
 
     assert endpoint.requests[0]["model"] == "qwen3:4b"
-    # A model served by the project itself costs nothing, whatever it answered.
+    # Модель, которую проект обслуживает сам, ничего не стоит, что бы она ни ответила.
     assert (result.provider, result.cost_usd) == ("ollama", 0.0)
-    # The roles the variant does not name keep their models, and the client stays as it was.
+    # Роли, которых вариант не называет, сохраняют свои модели, и клиент остаётся прежним.
     assert client.bound({"router": LOCAL}).model_for("answer") == MODELS["answer"]
     assert client.model_for("router") == FLASH
 
@@ -43,7 +43,8 @@ async def test_what_is_bound_shares_the_connections_of_the_client(
 
     await client.bound({"router": LOCAL}).complete(MESSAGES, role="answer")
 
-    # The connection the bound client opened is the client's own: there is nothing to close twice.
+    # Соединение, открытое привязанным клиентом,
+    # принадлежит самому клиенту: закрывать дважды нечего.
     assert list(client._clients) == ["deepseek"]
 
 
@@ -60,8 +61,8 @@ async def test_the_bound_fake_answers_from_the_same_scripts_and_records_into_the
     decision = await bound.structured(MESSAGES, Decision, role="router")
 
     assert decision.intent == "faq"
-    # One fake to read: the call lies where the test looks for it, under the model of the variant.
+    # Подставная модель одна: вызов лежит там, куда смотрит тест, — под моделью варианта.
     assert [(call.role, call.model) for call in fake.calls] == [("router", "qwen3:4b")]
-    # And the script it used up is spent for both.
+    # А сценарий, который он исчерпал, исчерпан для обоих.
     with pytest.raises(FakeLlmUnscripted):
         await fake.structured(MESSAGES, Decision, role="router")

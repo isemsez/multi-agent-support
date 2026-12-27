@@ -1,4 +1,4 @@
-"""Hybrid retrieval: pgvector plus Postgres full-text search, fused by reciprocal ranks."""
+"""Гибридный поиск: pgvector плюс полнотекстовый поиск Postgres, слияние по взаимным рангам."""
 
 from __future__ import annotations
 
@@ -16,7 +16,8 @@ RetrievalMode = Literal["hybrid", "vector"]
 
 RRF_K = 60
 WORD = re.compile(r"[A-Za-zА-Яа-яЁё0-9]{2,}")
-# Function and question words: they never count as evidence that the knowledge base has the answer.
+# Служебные и вопросительные слова: они никогда не
+# считаются признаком того, что в базе знаний есть ответ.
 STOPWORDS = frozenset(
     [
         "в",
@@ -121,10 +122,9 @@ STOPWORDS = frozenset(
     ]
 )
 
-#: How far a full lexical match lifts the best vector match. It vouches for that match; on its
-#: own it is only words in common — a question about arithmetic and a section on delivery share
-#: "два" — so it never makes a question relevant by itself. Calibrated by
-#: `scripts/calibrate_retrieval.py`.
+#: Насколько полное лексическое совпадение поднимает лучший результат векторного поиска. Оно
+#: ручается за этот результат; само по себе это лишь общие слова — вопрос про арифметику и
+#: раздел про доставку делят слово «два». Калибруется скриптом `scripts/calibrate_retrieval.py`.
 LEXICAL_MATCH_BONUS = 0.10
 
 
@@ -133,7 +133,7 @@ class RetrievalConfig:
     mode: RetrievalMode = "hybrid"
     top_k: int = 6
     candidate_k: int = 20
-    # Below this level the knowledge base has no reliable answer and the bot escalates.
+    # Ниже этого уровня в базе знаний нет надёжного ответа, и бот эскалирует.
     min_relevance: float = 0.55
 
 
@@ -177,8 +177,8 @@ ORDER BY c.embedding <=> :query
 LIMIT :limit
 """
 
-# `russian` stems word forms, `simple` keeps exact tokens such as article numbers.
-# The weights literal contains braces, so the template is filled with replace, not format.
+# `russian` приводит формы слов к основе, `simple` хранит точные токены вроде артикулов.
+# Литерал весов содержит фигурные скобки, поэтому шаблон заполняется через replace, а не format.
 _LEXICAL_SQL = """
 WITH q AS (SELECT {tsq} AS tsq)
 SELECT c.chunk_id, c.doc_id, c.version, c.position, c.heading_path, c.content,
@@ -196,11 +196,11 @@ def content_tokens(query: str) -> list[str]:
 
 
 def and_tsquery(tokens: list[str]) -> tuple[str, dict[str, str]]:
-    """Every content word of the query, each in either configuration, all required."""
+    """Каждое содержательное слово запроса, каждое в обеих конфигурациях, все обязательны."""
     parts, params = [], {}
     for index, token in enumerate(tokens):
-        # In brackets: `a || b && c` is read from left to right, `||` and `&&` being of one
-        # precedence — and so it asks for the last word alone.
+        # В скобках: `a || b && c` читается слева направо, у `||` и `&&` один
+        # приоритет. Без скобок достаточно было бы одного последнего слова.
         parts.append(
             f"(plainto_tsquery('russian', :t{index}) || plainto_tsquery('simple', :t{index}))"
         )
@@ -209,13 +209,14 @@ def and_tsquery(tokens: list[str]) -> tuple[str, dict[str, str]]:
 
 
 def or_tsquery(tokens: list[str]) -> tuple[str, dict[str, str]]:
-    """Any of the content words: the fallback for questions that do not match as a whole."""
+    """Любое из содержательных слов: запасной вариант для вопросов, которые не совпадают целиком."""
     expression, params = and_tsquery(tokens)
     return expression.replace(" && ", " || "), params
 
 
 def reciprocal_rank_fusion(*rankings: list[UUID], k: int = RRF_K) -> dict[UUID, float]:
-    """Each list votes 1 / (k + rank) for its items; items high in several lists win."""
+    """Каждый список отдаёт своим элементам голос 1 / (k + rank);
+    побеждают элементы, стоящие высоко в нескольких списках."""
     scores: dict[UUID, float] = {}
     for ranking in rankings:
         for rank, chunk in enumerate(ranking, start=1):
@@ -267,9 +268,10 @@ class Retriever:
             ref.score = scores.get(chunk_id, 0.0)
         ranked = sorted(found.values(), key=lambda ref: (-ref.score, -ref.cosine))
 
-        # Relevance is an absolute signal, not a rank: the best cosine similarity, lifted by a
-        # full lexical match of two content words or more. Rank fusion alone cannot tell hit from
-        # miss — and neither can the lexical match alone, however full.
+        # Релевантность — абсолютная величина, а не ранг: лучшая косинусная близость
+        # плюс надбавка за полное лексическое совпадение двух содержательных слов
+        # и более. Слияние рангов само по себе не отличает попадание от промаха —
+        # и лексическое совпадение само по себе тоже, каким бы полным оно ни было.
         relevance = max((ref.cosine for ref in found.values()), default=0.0)
         if exact_match and len(content_tokens(query)) >= 2:
             relevance += LEXICAL_MATCH_BONUS
@@ -284,7 +286,8 @@ class Retriever:
     async def _lexical(
         self, session: AsyncSession, query: str
     ) -> tuple[list[dict[str, Any]], bool]:
-        """Chunks matching all content words (exact), else chunks matching any of them."""
+        """Чанки, совпадающие со всеми содержательными словами
+        (точно), иначе чанки, совпадающие хотя бы с одним."""
         tokens = content_tokens(query)
         if not tokens:
             return [], False

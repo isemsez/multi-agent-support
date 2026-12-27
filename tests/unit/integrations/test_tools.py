@@ -1,4 +1,5 @@
-"""The tool wrappers against the real mock services in-process, and against a scripted transport."""
+"""Обёртки инструментов против настоящих mock-сервисов
+внутри процесса и против скриптованного транспорта."""
 
 from __future__ import annotations
 
@@ -40,7 +41,7 @@ def refund(tools: SupportTools, order_id: str, customer: str, key: str, amount: 
 
 
 class Services:
-    """Mock services, the tools over them, and what crossed the wire."""
+    """Mock-сервисы, инструменты над ними и то, что прошло по сети."""
 
     def __init__(self, mock_apps: MockApps) -> None:
         self.orders_chaos, self.refunds_chaos = ChaosRegistry(), ChaosRegistry()
@@ -82,7 +83,7 @@ async def test_an_order_of_the_customer_is_read(services: Services) -> None:
     assert (order.order_id, order.customer_id, order.status) == ("ORD-1001", ANYA, "delivered")
     assert (order.paid_amount, order.currency) == (7990.0, "RUB")
     assert [item.title for item in order.items] == ["Кроссовки беговые, р. 42"]
-    # By field name, not by the alias of the service.
+    # По имени поля, а не по псевдониму сервиса.
     assert order.model_dump()["order_id"] == "ORD-1001"
     assert services.requests == ["GET /orders/ORD-1001"]
 
@@ -155,7 +156,7 @@ async def test_a_second_refund_under_another_key_is_a_conflict(services: Service
     with pytest.raises(ToolError) as error:
         await refund(services.tools, "ORD-1006", BORIS, "key-2", amount=1000.0)
 
-    # One refund per order, whatever the keys: a dialogue opened twice cannot double it.
+    # Один возврат на заказ, каковы бы ни были ключи: диалог, открытый дважды, не задвоит его.
     assert (error.value.code, error.value.status_code, error.value.transient) == (
         "CONFLICT",
         409,
@@ -164,7 +165,7 @@ async def test_a_second_refund_under_another_key_is_a_conflict(services: Service
 
 
 async def test_an_ineligible_refund_is_refused_by_the_service(services: Services) -> None:
-    # The return window of ORD-1002 closed six days ago.
+    # Окно возврата заказа ORD-1002 закрылось шесть дней назад.
     with pytest.raises(ToolError) as error:
         await refund(services.tools, "ORD-1002", ANYA, "key-1", amount=4590.0)
 
@@ -236,7 +237,7 @@ async def test_a_service_that_stays_down_is_reported_as_unavailable(services: Se
 async def test_the_breaker_stops_calling_a_service_that_keeps_failing(services: Services) -> None:
     services.orders_chaos.replace([ChaosRule(target="get_order", mode="error")])
 
-    # Each call is one failure for the breaker; the fifth opens it.
+    # Каждый вызов — одна неудача для автомата защиты; пятый его размыкает.
     for _ in range(5):
         with pytest.raises(ToolError):
             await services.tools.get_order("ORD-1001", customer_id=ANYA)
@@ -259,7 +260,7 @@ async def test_dry_run_shows_the_action_without_executing_it(services: Services)
 
     assert (cancelled.simulated, cancelled.status) == (True, "cancelled")
     assert (refunded.simulated, refunded.status, refunded.amount) == (True, "created", 7990.0)
-    # Reads stay real, so a shadow run judges the candidate on true data.
+    # Чтения остаются настоящими, поэтому прогон тени судит кандидата по настоящим данным.
     assert order.status == "processing"
     assert services.requests == ["GET /orders/ORD-1003"]
 
@@ -283,7 +284,7 @@ def test_the_idempotency_key_is_stable_and_scoped() -> None:
 
 
 class Scripted(httpx2.AsyncBaseTransport):
-    """Answers requests in order with a response or an exception."""
+    """Отвечает на запросы по порядку ответом или исключением."""
 
     def __init__(self) -> None:
         self.requests: list[httpx2.Request] = []
@@ -322,7 +323,7 @@ async def test_a_timeout_is_an_unavailable_service(scripted: tuple[SupportTools,
     with pytest.raises(ToolError) as error:
         await tools.get_order("ORD-1001", customer_id=ANYA)
 
-    # A timeout is transient: every attempt is made before the customer hears of it.
+    # Тайм-аут — временный сбой: все попытки делаются, прежде чем клиент о нём узнает.
     assert (error.value.code, error.value.transient) == ("SERVICE_UNAVAILABLE", True)
     assert error.value.detail == "timeout"
     assert len(transport.requests) == 3

@@ -1,12 +1,12 @@
-"""The sample a person checks, and what comes of it once they have.
+"""Выборка, которую проверяет человек, и то, что из неё выходит после проверки.
 
     uv run python -m evals.review stable-20261211-120000 --size 20   # write the sample
     uv run python -m evals.review stable-20261211-120000 --read      # read what was filled in
 
-A judge is a model. Before its verdicts are trusted, they are set against a person's on a
-sample: every answer the judge doubted, and a random share of the rest. The person fills in a
-verdict and a score for each; the second command counts how often the judge and the person
-agreed, and adds it to the report of the run.
+Судья — модель. Прежде чем верить его вердиктам, их сверяют с вердиктами человека
+    на выборке: каждый ответ, в котором судья сомневался, и случайная доля
+    остальных. Человек вписывает для каждого вердикт и оценку. Вторая команда
+    считает, как часто судья и человек совпали, и добавляет это в отчёт о прогоне.
 """
 
 from __future__ import annotations
@@ -26,9 +26,9 @@ from evals.compare import OUT, load
 from evals.record import Judgement
 from evals.report import VERDICT, kappa_text, pct, report
 
-#: Where the sample is written, as the architecture document names it.
+#: Куда записывается выборка.
 SAMPLE = OUT / "manual_review_sample.md"
-#: Which answers are read back. A verdict is one of these three; a score is from one to five.
+#: Какие ответы читаются обратно. Вердикт — один из этих трёх; оценка — от одного до пяти.
 VERDICTS = tuple(VERDICT)
 SAMPLED = 20
 
@@ -36,7 +36,8 @@ SAMPLED = 20
 def sample(
     judgements: Sequence[Judgement | dict[str, Any]], *, size: int = SAMPLED, seed: int = 0
 ) -> list[dict[str, Any]]:
-    """Every answer the judge did not call grounded, and enough of the rest to fill the sample."""
+    """Каждый ответ, который судья не назвал обоснованным,
+    и достаточно остальных, чтобы заполнить выборку."""
     judgements = _plain(judgements)
     doubted = [j for j in judgements if j.get("groundedness") in ("partial", "unsupported")]
     named = {(j["case_id"], j["turn"]) for j in doubted}
@@ -44,7 +45,7 @@ def sample(
     fate = random.Random(seed)
     fate.shuffle(rest)
     if len(doubted) > size:
-        # More doubts than the sample holds: the doubts are sampled too.
+        # Сомнений больше, чем вмещает выборка: в выборку берут и сомнения.
         fate.shuffle(doubted)
         doubted = doubted[:size]
     chosen = [*doubted, *rest[: max(size - len(doubted), 0)]]
@@ -52,7 +53,7 @@ def sample(
 
 
 def write_sample(run: dict[str, Any], path: Path = SAMPLE) -> int:
-    """The sample of a run, with the table to fill in at the end."""
+    """Выборка прогона с таблицей для заполнения в конце."""
     chosen = sample(run["judgements"])
     if not chosen:
         return 0
@@ -104,7 +105,7 @@ def _said(judgement: dict[str, Any]) -> str:
 
 
 def read_sample(path: Path = SAMPLE) -> dict[str, dict[str, Any]]:
-    """What was filled in, by the answer it is about: `{case#turn: {verdict, score, note}}`."""
+    """Что вписано — по ответу, к которому оно относится: `{case#turn: {verdict, score, note}}`."""
     filled: dict[str, dict[str, Any]] = {}
     if not path.is_file():
         return filled
@@ -115,7 +116,7 @@ def read_sample(path: Path = SAMPLE) -> dict[str, dict[str, Any]]:
         verdict = cells[1].casefold()
         score = cells[2]
         found = verdict in VERDICTS or score or cells[3]
-        # A row as it was written out, with nothing filled in, says nothing.
+        # Строка, оставшаяся пустой, ничего не говорит: её выписали, но не заполнили.
         if not found:
             continue
         filled[cells[0]] = {
@@ -127,7 +128,7 @@ def read_sample(path: Path = SAMPLE) -> dict[str, dict[str, Any]]:
 
 
 def _plain(judgements: Sequence[Judgement | dict[str, Any]]) -> list[dict[str, Any]]:
-    """The judgements as a file holds them, whether they were just made or read back."""
+    """Вердикты в том виде, как их держит файл, — свежие или прочитанные обратно."""
     return [
         asdict(judgement) if isinstance(judgement, Judgement) else judgement
         for judgement in judgements
@@ -137,7 +138,7 @@ def _plain(judgements: Sequence[Judgement | dict[str, Any]]) -> list[dict[str, A
 def agreement(
     judgements: Sequence[Judgement | dict[str, Any]], filled: dict[str, dict[str, Any]]
 ) -> dict[str, Any]:
-    """How often the judge and the person said the same, over the answers the person checked."""
+    """Как часто судья и человек говорили одно и то же — по ответам, которые проверил человек."""
     checked = [
         (judgement, filled[f"{judgement['case_id']}#{judgement['turn']}"])
         for judgement in _plain(judgements)
@@ -167,8 +168,8 @@ def agreement(
 
 
 def _kappa(pairs: list[tuple[str, str]]) -> float | None:
-    """Agreement beyond what chance alone would give, on the same margins. 1 — the same always.
-    `None` where it is not defined: no verdicts to compare, or all of one kind."""
+    """Совпадение сверх того, что дала бы одна случайность, при тех же краевых суммах. 1 — всегда
+    одинаково. `None`, когда не определено: не с чем сравнивать вердикты или все они одного рода."""
     if not pairs:
         return None
     seen = sorted({said for pair in pairs for said in pair})

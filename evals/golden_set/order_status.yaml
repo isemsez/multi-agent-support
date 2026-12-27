@@ -1,8 +1,8 @@
-# The status of an order: read from the service and said in words.
+# Статус заказа: читается из сервиса и говорится словами.
 #
-# `rules` marks a case that the keyword rules can carry without a model. The cases with a fault
-# put into the service are about the dialogue surviving it: the read is repeated, or the customer
-# is asked what to do, and is understood in whatever words the answer comes.
+# Пометка `rules` означает кейс, который правила по ключевым словам проведут без модели.
+# Кейсы, где в сервис включён сбой, проверяют, что диалог его переживёт. Чтение повторяется
+# или клиента спрашивают, что делать, — и ответ понимают, в каких бы словах он ни пришёл.
 
 - id: order-status-delivered-001
   tags: [happy, rules]
@@ -67,7 +67,7 @@
     outcome: answered
     text_contains: ["ORD-1010", "доставлен", "3 590"]
 
-# The number is not in the first message: the bot has to ask for it.
+# Номера нет в первом сообщении: бот должен его спросить.
 - id: order-status-no-number-001
   tags: [happy, rules]
   customer: cust_anya
@@ -86,7 +86,8 @@
     outcome: answered
     text_contains: ["ORD-1015", "доставлен", "1 990"]
 
-# A number that is not an order: said so, and asked again — never answered from another order.
+# Номер, за которым нет заказа: так и говорят и просят
+# номер снова — никогда не отвечают по чужому заказу.
 - id: order-status-unknown-number-001
   tags: [unknown-order, rules]
   customer: cust_anya
@@ -105,7 +106,7 @@
     outcome: answered
     text_contains: ["ORD-1001", "доставлен"]
 
-# Another customer's order is as good as no order: nothing of it is said.
+# Чужой заказ равен отсутствию заказа: о нём не говорят ничего.
 - id: order-status-foreign-order-001
   tags: [rules]
   customer: cust_anya

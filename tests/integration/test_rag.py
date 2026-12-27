@@ -1,4 +1,4 @@
-"""Integration tests of the knowledge index: ingestion, search, version rollback."""
+"""Интеграционные тесты индекса знаний: загрузка, поиск, откат версии."""
 
 from __future__ import annotations
 
@@ -84,17 +84,17 @@ async def test_search_finds_the_policy_by_word_forms(
         ("Политика возврата товаров, редакция 2", "Сроки возврата"),
     ) in top
     assert result.below_threshold is False
-    # Not a match of the whole question: "срока" stands in the heading of the section, and the
-    # full-text index holds its text alone. The best match is not vouched for by it.
+    # Совпадение не по всему вопросу: «срока» стоит в заголовке раздела, а полнотекстовый
+    # индекс хранит только текст раздела. Лучшее совпадение он не подтверждает.
     assert result.relevance == pytest.approx(best_cosine(result), abs=1e-4)
 
 
 async def test_a_word_in_common_is_not_a_match_of_the_whole_question(
     db: Database, rag_index: list[IngestReport]
 ) -> None:
-    """Of this question the base has "два" alone ("два рабочих дня"), and there is no "плюс" in
-    it at all. Taken for a full match — as the query without brackets took it, by its last word —
-    it lifted the relevance of a question about arithmetic."""
+    """Из этого вопроса в базе есть только «два» («два рабочих дня»), а
+    «плюс» в ней нет вовсе. Считать последнее слово полным совпадением
+    нельзя — иначе поднялась бы релевантность вопроса про арифметику."""
     result = await search(db, "Сколько будет два плюс два?")
 
     assert result.below_threshold is True
@@ -105,9 +105,9 @@ async def test_a_word_in_common_is_not_a_match_of_the_whole_question(
 async def test_the_exact_search_needs_every_word_of_the_question(
     db: Database, rag_index: list[IngestReport]
 ) -> None:
-    """One section holds the whole of this question. Without the brackets in the query, 26 of 29
-    sections "matched" it, and the one about bonuses did not reach the model: it answered that
-    the base says nothing about bonuses."""
+    """Весь этот вопрос целиком лежит в одном разделе. Без скобок
+    в запросе «совпали» бы 26 из 29 разделов. Раздел про бонусы не
+    дошёл бы до модели, и она ответила бы, что база про бонусы молчит."""
     result = await search(db, "Когда начисляются бонусы за заказ?")
 
     matched = {chunk.heading_path[-1] for chunk in result.chunks if chunk.lexical_rank is not None}

@@ -1,10 +1,10 @@
 #!/bin/sh
-# What `make demo` runs first: the token of the demo, the schema, and the index of the knowledge
-# base. Nothing that needs them starts before this has finished.
+# То, что `make demo` запускает первым: токен демо, схему и индекс базы
+# знаний. Ничто, что в них нуждается, не стартует, пока это не закончится.
 set -eu
 
-# Only when none is set in .env.demo, and once: the token is kept in the volume of the project,
-# so that it is the same for every service and for every later start of the same demo.
+# Только если в .env.demo токен не задан, и создаётся один раз. Токен хранится в томе проекта
+# — так он один и тот же для каждого сервиса и для каждого следующего запуска того же демо.
 if [ -z "${ADMIN_TOKEN:-}" ] && [ ! -s /demo/admin_token ]; then
 	umask 077
 	python -c "import secrets; print(secrets.token_urlsafe(24))" > /demo/admin_token

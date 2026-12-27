@@ -1,1 +1,1 @@
-"""refunds-service mock."""
+"""Mock-сервис refunds-service."""

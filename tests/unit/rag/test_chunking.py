@@ -1,4 +1,4 @@
-"""Chunking: front matter, heading paths, size limits with overlap."""
+"""Нарезка на чанки: front matter, пути заголовков, пределы размера с перекрытием."""
 
 from __future__ import annotations
 
@@ -91,7 +91,7 @@ def test_long_section_is_split_with_overlap(monkeypatch: pytest.MonkeyPatch) -> 
     parts = chunking._pack(" ".join(words))
 
     assert [len(part.split()) for part in parts] == [20, 20, 18]
-    # The next part starts with the tail of the previous one.
+    # Следующая часть начинается с хвоста предыдущей.
     assert parts[1].split()[:4] == parts[0].split()[-4:]
     assert parts[-1].split()[-1] == "word49"
 

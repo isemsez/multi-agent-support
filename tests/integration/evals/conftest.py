@@ -1,4 +1,4 @@
-"""What the tests of the eval harness bring, in place of what a run would make for itself."""
+"""Что тесты eval-стенда дают вместо того, что прогон завёл бы для себя."""
 
 from __future__ import annotations
 
@@ -13,10 +13,11 @@ from tests.helpers import ADMIN_TOKEN, MockApps, asgi_client
 
 
 class InProcessServices:
-    """The mock services of a test, in process, where a run starts real ones in processes.
+    """Mock-сервисы теста в этом же процессе — там, где
+    прогон запускает настоящие в отдельных процессах.
 
-    They answer where the tools of the run look for them — by port, as the router of the tests
-    carries the calls — and speak the admin endpoints the run resets them through.
+    Они отвечают там, куда инструменты прогона стучатся, — по порту, вызовы переносит
+    роутер тестов. И отдают admin-эндпоинты, через которые прогон их сбрасывает.
     """
 
     def __init__(self, apps: MockApps) -> None:
@@ -24,7 +25,7 @@ class InProcessServices:
         self.refunds = apps.refunds(
             orders_app=self.orders, chaos=ChaosRegistry(timeout_seconds=0.2)
         )
-        #: How many dialogues the run started from the seed.
+        #: Сколько диалогов прогон начал заново из семени.
         self.resets = 0
 
     @property
@@ -36,10 +37,10 @@ class InProcessServices:
         return "http://refunds:8002"
 
     async def start(self) -> None:
-        """Nothing to start: the services are already in this process."""
+        """Запускать нечего: сервисы уже в этом процессе."""
 
     async def stop(self) -> None:
-        """Nothing to stop."""
+        """Останавливать нечего."""
 
     async def reset(self) -> None:
         self.resets += 1

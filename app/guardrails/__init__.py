@@ -1,1 +1,2 @@
-"""Guardrails: card numbers stop at the door, PII never reaches a log, code allows actions."""
+"""Guardrails: номера карт не проходят дальше входа,
+PII никогда не попадает в лог, действия разрешает код."""

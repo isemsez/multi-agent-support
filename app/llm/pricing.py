@@ -1,4 +1,4 @@
-"""Token prices per model, in USD per million tokens."""
+"""Цены токенов по моделям, в долларах за миллион токенов."""
 
 from __future__ import annotations
 
@@ -11,9 +11,9 @@ import yaml
 
 from app.llm.types import Usage
 
-#: Prices live outside the package so a price change is a one-line edit, not a release.
+#: Цены лежат вне пакета, чтобы смена цены была правкой одной строки, а не релизом.
 DEFAULT_PATH = Path(__file__).resolve().parents[2] / "config" / "pricing.yaml"
-#: Models served by the project itself cost nothing per token.
+#: Модели, которые обслуживает сам проект, не стоят ничего за токен.
 FREE_PROVIDERS = frozenset({"ollama", "fake"})
 
 
@@ -29,9 +29,9 @@ class Pricing:
         self, models: Mapping[str, ModelPrice], default: ModelPrice, *, rub_per_usd: float
     ) -> None:
         self._models = dict(models)
-        # A model missing from the catalog is priced as the most expensive known one.
+        # Модель, которой нет в каталоге, оценивается как самая дорогая из известных.
         self._default = default
-        # The rate the catalog was read at: the router bills in roubles, and people read roubles.
+        # Курс, по которому читали каталог: роутер списывает в рублях, и люди читают рубли.
         self._rub_per_usd = _rate(rub_per_usd)
 
     @classmethod
@@ -46,12 +46,12 @@ class Pricing:
         return self._rub_per_usd
 
     def knows(self, model: str) -> bool:
-        """Whether the catalog names the model; what it does not name is priced as the default."""
+        """Есть ли модель в каталоге; неназванная оценивается по умолчанию."""
         return model in self._models
 
     def to_rubles(self, usd: float) -> float:
-        """A cost in dollars as the roubles it is: the same rate the prices were read at, so a
-        cost comes back as what the router bills."""
+        """Стоимость в долларах в виде рублей: курс тот же, по которому
+        читали цены, поэтому цифра возвращается такой, какую списывает роутер."""
         return usd * self._rub_per_usd
 
     def cost(self, model: str, usage: Usage, *, provider: str = "deepseek") -> float:
@@ -67,8 +67,8 @@ class Pricing:
 
 
 def _rate(value: object) -> float:
-    """Roubles for a dollar, or a refusal at start-up: a rate that is not a positive number
-    would make every rouble figure wrong, and quietly so."""
+    """Рублей за доллар или отказ при запуске: любой курс, кроме положительного
+    числа, сделал бы неверной каждую сумму в рублях, и притом незаметно."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"roubles for a dollar must be a number, not {value!r}")
     if not math.isfinite(value) or value <= 0:

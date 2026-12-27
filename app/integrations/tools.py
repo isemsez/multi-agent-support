@@ -1,4 +1,4 @@
-"""The four tools the agents may call. Nothing else reaches the services."""
+"""Четыре инструмента, которые могут вызывать агенты. До сервисов не доходит ничего другого."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ from app.integrations.clients.refunds_client.models import (
 from app.integrations.errors import ToolError, classify
 from app.integrations.resilience import Resilience, ResiliencePolicy
 
-#: Order numbers are hard to guess: this is what keeps identifier search impractical.
+#: Номера заказов трудно угадать: именно это делает поиск по идентификатору непрактичным.
 ORDER_ID = re.compile(r"^[A-Za-z0-9-]{3,32}$")
 IDEMPOTENCY_NAMESPACE = uuid5(NAMESPACE_URL, "support-bot")
 DETAIL_LENGTH = 200
@@ -79,12 +79,12 @@ class ActionResult(BaseModel):
     amount: float | None = None
     currency: str | None = None
     reference: str | None = None
-    #: A shadow run shows what the action would do; nothing was executed.
+    #: Прогон тени показывает, что сделало бы действие; ничего не выполнено.
     simulated: bool = False
 
 
 class Reply(Protocol):
-    """What the wrapper needs from the generated `Response`: status, headers and the parsed body."""
+    """Что обёртке нужно от сгенерированного `Response`: статус, заголовки и разобранное тело."""
 
     status_code: int
     headers: httpx2.Headers
@@ -92,7 +92,8 @@ class Reply(Protocol):
 
 
 def idempotency_key(conversation_id: str, scenario_id: str, action: str) -> str:
-    """One key per action of a scenario: a retry replays the stored answer, never doubles."""
+    """Один ключ на действие сценария: повтор возвращает
+    сохранённый ответ и не даёт действию сработать дважды."""
     return str(uuid5(IDEMPOTENCY_NAMESPACE, f"{conversation_id}:{scenario_id}:{action}"))
 
 
@@ -108,7 +109,7 @@ def utc_now() -> datetime:
 
 
 class SupportTools:
-    """Orders and refunds behind retries, the breaker and one error vocabulary."""
+    """Заказы и возвраты — через повторы, автомат защиты и единый словарь ошибок."""
 
     def __init__(
         self,
@@ -140,7 +141,7 @@ class SupportTools:
             )
 
     async def get_order(self, order_id: str, *, customer_id: str) -> OrderInfo:
-        """Read-only. A foreign order comes back as not found."""
+        """Только чтение. Чужой заказ возвращается как «не найден»."""
         order_id = checked_order_id(GET_ORDER, order_id)
         return await self._send(
             GET_ORDER,
@@ -158,7 +159,7 @@ class SupportTools:
         idempotency_key: str,
         reason: str | None = None,
     ) -> ActionResult:
-        """Irreversible. The executor calls it only after the checks of invariant I1."""
+        """Необратимое. Исполнитель вызывает его только после проверок инварианта I1."""
         order_id = checked_order_id(CANCEL_ORDER, order_id)
         if self.dry_run:
             return ActionResult(
@@ -189,7 +190,7 @@ class SupportTools:
         reason: str | None = None,
         amount: float | None = None,
     ) -> EligibilityInfo:
-        """Read-only. The refund service reads the order itself, passing the same customer."""
+        """Только чтение. Сервис возвратов читает заказ сам, передавая того же клиента."""
         order_id = checked_order_id(CHECK_ELIGIBILITY, order_id)
         return await self._send(
             CHECK_ELIGIBILITY,
@@ -210,7 +211,7 @@ class SupportTools:
         reason: str,
         idempotency_key: str,
     ) -> ActionResult:
-        """Irreversible. The executor calls it only after the checks of invariant I1."""
+        """Необратимое. Исполнитель вызывает его только после проверок инварианта I1."""
         order_id = checked_order_id(CREATE_REFUND, order_id)
         if self.dry_run:
             return ActionResult(
@@ -239,18 +240,20 @@ class SupportTools:
     async def _send[T](
         self, tool: str, request: Callable[[], Awaitable[object]], parse: Callable[[Reply], T]
     ) -> T:
-        """One tool call behind the retries and the breaker; transport errors become tool errors."""
+        """Один вызов инструмента через повторы и автомат защиты;
+        транспортные ошибки становятся ошибками инструментов."""
 
         async def attempt() -> T:
             try:
-                # The reply is judged inside the retried call: a 503 deserves a retry too.
+                # Ответ оценивается внутри повторяемого вызова: 503 тоже заслуживает повтора.
                 return parse(cast(Reply, await request()))
             except httpx2.TimeoutException as error:
                 raise _unavailable(tool, "timeout") from error
             except httpx2.HTTPError as error:
                 raise _unavailable(tool, type(error).__name__) from error
             except ValueError as error:
-                # A body the generated client cannot read is as good as no answer.
+                # Тело, которое сгенерированный клиент не может
+                # прочитать, равнозначно отсутствию ответа.
                 raise _unavailable(tool, "unreadable response") from error
 
         return await self._resilience.call(tool, attempt)

@@ -1,4 +1,4 @@
-"""The application over the fake model, the mock services, real Postgres and real Redis."""
+"""Приложение над подставной моделью, mock-сервисами, настоящим Postgres и настоящим Redis."""
 
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ __all__ = [
 ]
 
 ADMIN = {"X-Admin-Token": "test-admin-token"}
-#: Roubles for a dollar, round for the eye: the interface shows what a turn cost at this rate.
+#: Рублей за доллар, число круглое для глаз: интерфейс показывает, сколько стоил ход по этому курсу.
 RATE = 80.0
 
 
@@ -73,16 +73,16 @@ class Api:
 
 
 def app_over(settings: Settings, context: AppContext) -> FastAPI:
-    """The application over a context, as a running process has it; no lifespan needed."""
+    """Приложение над контекстом, как в работающем процессе; lifespan не нужен."""
     app = create_app(settings, context=context)
-    app.state.context = context  # the in-process client does not run the lifespan
+    app.state.context = context  # клиент внутри процесса не запускает lifespan
     return app
 
 
 @pytest.fixture
 async def api(harness: Harness, redis_client: Redis, test_db_url: str) -> AsyncIterator[Api]:
-    # The settings name the test database: `/readyz` asks the one they name, and a test must
-    # not read the schema of the development one.
+    # Настройки указывают на тестовую базу: `/readyz` опрашивает
+    # именно её, и тест не должен читать схему базы разработки.
     settings = Settings(
         _env_file=None,
         environment="test",
@@ -106,7 +106,7 @@ async def api(harness: Harness, redis_client: Redis, test_db_url: str) -> AsyncI
         orchestrator=harness.orchestrator,
         clock=lambda: harness.clock[0],
     )
-    # As in a running process: the turns count in the registry that `/metrics` reads.
+    # Как в работающем процессе: ходы попадают в реестр, который читает `/metrics`.
     runtime.obs = context.obs
     async with asgi_client(app_over(settings, context)) as client:
         yield Api(client=client, harness=harness, context=context)

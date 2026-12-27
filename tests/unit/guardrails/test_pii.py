@@ -1,4 +1,4 @@
-"""PII: what is found, how it is redacted, what counts as a card number."""
+"""PII: что находится, как маскируется, что считается номером карты."""
 
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ def test_ordinary_numbers_are_left_alone(text: str) -> None:
 def test_a_card_number_is_a_luhn_valid_run_of_thirteen_to_nineteen_digits() -> None:
     assert has_card_number("оплата картой 4242424242424242") is True
     assert has_card_number("4242 4242 4242 4242") is True
-    # Same length, wrong checksum: not a card.
+    # Длина та же, контрольная сумма неверна: это не карта.
     assert has_card_number("4242424242424241") is False
     assert has_card_number("ORD-1001") is False
     assert has_card_number("123456789012") is False
@@ -81,13 +81,14 @@ def test_a_card_number_is_a_luhn_valid_run_of_thirteen_to_nineteen_digits() -> N
 def test_luhn() -> None:
     assert luhn_valid("4242424242424242") is True
     assert luhn_valid("4242424242424241") is False
-    # Shorter than any card number, whatever the checksum.
+    # Короче любого номера карты, при любой контрольной сумме.
     assert luhn_valid("424242424242") is False
 
 
 def test_an_identifier_is_not_read_as_a_card_number() -> None:
-    """Found live: the middle of a conversation id came out masked, so it could not be found."""
-    # Thirteen digits of this id are joined by dashes, as the digits of a card are.
+    """Идентификатор диалога не читается как номер
+    карты: с замаскированной серединой его не найти."""
+    # Тринадцать цифр этого идентификатора соединены дефисами, как цифры карты.
     conversation = "77b18693-4538-4568-8f69-dd8120c4d676"
     other = "12345678-9012-3456-7890-123456789012"
 
@@ -95,6 +96,6 @@ def test_an_identifier_is_not_read_as_a_card_number() -> None:
 
     assert result.text == f"Диалог {conversation} и {other}: карта [CARD]"
     assert result.found == ("card",)
-    # Nor does an id stop a message as a card number would.
+    # Идентификатор не выдаёт себя в сообщении так, как выдался бы номер карты.
     assert has_card_number(f"Мой запрос {conversation}") is False
     assert has_card_number("4111 1111 1111 1111") is True

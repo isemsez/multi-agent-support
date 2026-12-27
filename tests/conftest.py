@@ -1,4 +1,4 @@
-"""Shared fixtures."""
+"""Общие фикстуры."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from app.runtime import selector_loop_factory
 from tests.helpers import MockApps
 
 
-# psycopg's async driver cannot run on the default Proactor loop of Windows.
+# Асинхронный драйвер psycopg не работает на стандартном цикле Proactor в Windows.
 @pytest.fixture
 def _asyncio_loop_factory():
     return selector_loop_factory
@@ -25,7 +25,7 @@ def _asyncio_loop_factory():
 
 @pytest.fixture
 def settings() -> Settings:
-    """Settings for tests: no `.env` file, test environment."""
+    """Настройки для тестов: без файла `.env`, тестовое окружение."""
     reset_settings()
     cfg = Settings(_env_file=None, environment="test")
     yield cfg
@@ -34,30 +34,31 @@ def settings() -> Settings:
 
 @pytest.fixture
 def mock_apps(tmp_path: Any) -> MockApps:
-    """In-process mock services with frozen clock and file state in a temporary directory."""
+    """Mock-сервисы внутри процесса с замороженными
+    часами и состоянием файлов во временном каталоге."""
     return MockApps(Path(tmp_path) / "state")
 
 
 class LogLines:
-    """What the process wrote to the log, as a log collector would read it."""
+    """Что процесс записал в лог, как прочитал бы сборщик логов."""
 
     def __init__(self, capsys: pytest.CaptureFixture[str]) -> None:
         self._capsys = capsys
 
     def read(self) -> list[dict[str, Any]]:
-        """The lines since the last read, as JSON: one object per line."""
+        """Строки с последнего чтения, в JSON: по объекту на строку."""
         return [json.loads(line) for line in self._capsys.readouterr().out.splitlines()]
 
     def text(self) -> str:
-        """The lines since the last read, as written: for the format that is not JSON."""
+        """Строки с последнего чтения, как записаны: для формата без JSON."""
         return self._capsys.readouterr().out
 
 
 @pytest.fixture
 def logged(capsys: pytest.CaptureFixture[str]) -> Iterator[LogLines]:
-    """Logs are written as JSON to stdout, through the real pipeline; all is put back afterwards.
+    """Логи пишутся в stdout в JSON через настоящий конвейер; потом всё возвращается на место.
 
-    A test that needs another level or format calls `configure_logging` again.
+    Тест, которому нужен другой уровень или формат, вызывает `configure_logging` снова.
     """
     root = logging.getLogger()
     handlers, level = list(root.handlers), root.level
@@ -70,5 +71,6 @@ def logged(capsys: pytest.CaptureFixture[str]) -> Iterator[LogLines]:
     for kept in handlers:
         root.addHandler(kept)
     root.setLevel(level)
-    # Nothing in a test run configures structlog for longer than one test: the defaults stand.
+    # Ничто в тестовом прогоне не настраивает structlog
+    # дольше одного теста: умолчания остаются в силе.
     structlog.reset_defaults()

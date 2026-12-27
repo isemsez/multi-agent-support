@@ -1,4 +1,5 @@
-"""Router: a cheap model classifies the request; keyword rules answer when the model cannot."""
+"""Router: дешёвая модель классифицирует запрос; правила
+по ключевым словам отвечают, когда модель не может."""
 
 from __future__ import annotations
 
@@ -17,7 +18,8 @@ from app.orchestrator.rules import (
 from app.orchestrator.state import HistoryMessage, Intent, RouterResult
 from app.prompts import PromptRegistry
 
-#: Below this the model's intent is not trusted on its own; the keyword rules take over.
+#: Ниже этого значения intent модели сам по себе не
+#: заслуживает доверия; вступают правила по ключевым словам.
 MIN_CONFIDENCE = 0.6
 HISTORY_MESSAGES = 6
 HISTORY_CHARS = 400
@@ -35,7 +37,7 @@ class RouterDecision(BaseModel):
 def dialogue(
     history: Sequence[HistoryMessage], *, limit: int = HISTORY_MESSAGES
 ) -> list[dict[str, str]]:
-    """The last spoken messages of the dialogue, as a prompt shows them."""
+    """Последние произнесённые в диалоге сообщения — так, как их показывает промпт."""
     spoken = [item for item in history if item.role in ("user", "assistant")]
     return [
         {"role": item.role, "content": item.content[:HISTORY_CHARS]} for item in spoken[-limit:]
@@ -51,7 +53,7 @@ class RouterAgent:
         self._min_confidence = min_confidence
 
     async def classify(self, text: str, history: Sequence[HistoryMessage]) -> RouterResult:
-        """Where the request goes, by model when the model is sure, by keywords otherwise."""
+        """Куда уходит запрос: по модели, когда та уверена, по ключевым словам — иначе."""
         model = await self._classify_with_model(text, history)
         if model is not None and model.confidence >= self._min_confidence:
             return model
@@ -67,7 +69,7 @@ class RouterAgent:
                 prompt.messages, RouterDecision, role="router", prompt_id=prompt_id
             )
         except LlmError:
-            # An unavailable or unreadable model is not a reason to stop the dialogue.
+            # Недоступная или нечитаемая модель — не повод останавливать диалог.
             return None
         order_id = extract_order_id(decision.order_id) if decision.order_id else None
         return RouterResult(
@@ -97,7 +99,7 @@ class RouterAgent:
                 amount=extract_amount(text),
                 source="keywords",
             )
-        # The rules are never more sure than the threshold they sit under.
+        # Уверенность правил никогда не выше порога, под которым они стоят.
         confidence = KEYWORD_CONFIDENCE
         if model is not None and model.intent == intent:
             confidence = max(KEYWORD_CONFIDENCE, min(model.confidence, MIN_CONFIDENCE))

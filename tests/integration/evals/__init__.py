@@ -1,1 +1,1 @@
-"""Integration tests of the eval harness: a whole run in process, and the offline judge."""
+"""Интеграционные тесты eval-стенда: целый прогон в одном процессе и офлайн-судья."""

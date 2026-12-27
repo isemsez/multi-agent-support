@@ -1,4 +1,4 @@
-"""The shadow: live turns replayed on another variant behind the scenes, and what came of it."""
+"""Тень: живые ходы, повторенные за кулисами на другом варианте, и что из этого вышло."""
 
 from __future__ import annotations
 
@@ -39,28 +39,28 @@ REQUEST = f"Вернуть товар из заказа ORD-1001, {REFUND_REASON
 
 
 def knows(llm: FakeLlm) -> None:
-    """The model answers from the knowledge base, and the judge finds it supported."""
+    """Модель отвечает из базы знаний, и судья признаёт ответ обоснованным."""
     llm.decides("router", {"intent": "faq", "confidence": 0.95})
     llm.says("answer", ANSWER)
     llm.decides("groundedness", {"verdict": "supported", "unsupported": []})
 
 
 def refund(rig: ShadowRig, harness: Harness) -> None:
-    """Both sides read one request the same way: a full refund of ORD-1001."""
+    """Обе стороны читают один запрос одинаково: полный возврат по ORD-1001."""
     for llm in (harness.llm, rig.llm):
         routes(llm, "refund", "other")
         llm.decides("slot", {"reason": REFUND_REASON}, when=saying(REQUEST))
 
 
 def acted(requests: list[str]) -> list[str]:
-    """The requests that would have changed something in the services."""
+    """Запросы, которые изменили бы что-то в сервисах."""
     return [
         request for request in requests if request.endswith("/cancel") or request == "POST /refunds"
     ]
 
 
 def total(registry: CollectorRegistry, name: str) -> float:
-    """A counter over all of its series, as Prometheus reads the page."""
+    """Счётчик по всем его сериям — так Prometheus читает страницу."""
     page = generate_latest(registry).decode()
     return sum(
         float(line.rsplit(" ", 1)[1])
@@ -84,7 +84,7 @@ async def test_a_turn_is_queued_when_the_shadow_is_on_and_only_for_another_varia
     item = await Store(harness.db).claim_shadow()
     assert item is not None and item.turn_no == 2
     done = TurnDone.model_validate(item.input)
-    # What went into the graph: the message, the dialogue before it, and what it ran on.
+    # Что вошло в граф: сообщение, диалог до него и то, на чём он работал.
     assert done.input.kind == "new"
     assert (done.input.turn.text, done.input.turn.number) == (QUESTION, 2)
     assert [(item.role, item.content) for item in done.input.history] == [
@@ -98,7 +98,7 @@ async def test_a_turn_is_queued_when_the_shadow_is_on_and_only_for_another_varia
         None,
     )
 
-    # A dialogue that already runs the variant the shadow would run is left alone.
+    # Диалог, который уже работает на варианте тени, не трогают.
     other = await harness.store.create_conversation(user_id=ANYA, variant="candidate")
     release = await shadow.releases.of_name("candidate")
     async for _ in harness.orchestrator.run(other, QUESTION, release=release):
@@ -124,12 +124,12 @@ async def test_the_queue_keeps_the_redacted_text_and_what_an_answer_said(
     store = Store(harness.db)
     opened = TurnDone.model_validate((await store.claim_shadow()).input)  # type: ignore[union-attr]
     answered = TurnDone.model_validate((await store.claim_shadow()).input)  # type: ignore[union-attr]
-    # Personal data stayed out of the queue: a replay asks about what is stored.
+    # Персональные данные в очередь не попадают: повтор спрашивает о том, что хранится.
     assert opened.input.turn.text == (
         f"Вернуть товар из заказа ORD-1001, {REFUND_REASON}. Телефон [PHONE]"
     )
     assert opened.input.kind == "new"
-    # A turn that answers a question carries what the paused node heard, with the same text.
+    # Ход-ответ несёт то, что услышал остановленный узел, с тем же текстом.
     assert answered.input.kind == "answer"
     assert answered.input.reply == {"decision": None, "text": "Да"}
 
@@ -143,7 +143,7 @@ async def test_the_candidate_would_have_waited_for_an_operator_where_the_live_va
     first = await harness.send(REQUEST)
     assert question_of(first)["kind"] == "confirmation"  # type: ignore[index]
 
-    # The first turn came to the same thing on both sides.
+    # Первый ход привёл к одному и тому же на обеих сторонах.
     assert await shadow.drain() == 1
     (opened,) = await shadow.runs()
     assert opened["candidate"]["result"] == "compared"
@@ -152,7 +152,7 @@ async def test_the_candidate_would_have_waited_for_an_operator_where_the_live_va
 
     second = await harness.send("Да")
     assert message_of(second).startswith("Возврат")
-    assert await harness.refund_allowed() is False  # the live action was executed, once
+    assert await harness.refund_allowed() is False  # живое действие выполнено, один раз
 
     assert await shadow.drain() == 1
     _, newest = await shadow.runs()
@@ -167,7 +167,7 @@ async def test_the_candidate_would_have_waited_for_an_operator_where_the_live_va
         }
     }
 
-    # Nothing of the replay reached the live dialogue, its operator or its records.
+    # Ничто из повтора не дошло до живого диалога, его оператора и его записей.
     assert [row["turn"] for row in await harness.stats()] == [1, 2]
     assert await harness.store.pending_approvals() == []
     assert await harness.store.tickets() == []
@@ -189,8 +189,8 @@ async def test_the_candidate_would_have_waited_for_an_operator_where_the_live_va
         == 1
     )
     assert registry.get_sample_value("support_shadow_diff_total", {"dimension": "outcome"}) == 1
-    # The services were not asked the same questions again: each read was answered from what it
-    # answered the live turn. No replay is a turn of the service either.
+    # Сервисам не задают те же вопросы второй раз: на каждое чтение отвечает запись
+    # того, что сервис ответил живому ходу. И повтор для сервиса — тоже не ход.
     assert shadow.requests == []
     assert total(registry, "support_turns_total") == 0
     assert total(registry, "support_tool_calls_total") == 0
@@ -199,8 +199,8 @@ async def test_the_candidate_would_have_waited_for_an_operator_where_the_live_va
 async def test_a_replay_is_answered_as_the_live_turn_was_though_the_services_moved_on(
     shadow: ShadowRig, harness: Harness
 ) -> None:
-    """The customer answers faster than the worker replays. By the time the turn that asked
-    for confirmation is replayed, the live refund exists, and the order is no longer eligible."""
+    """Клиент отвечает быстрее, чем воркер повторяет. К моменту, когда повторяется ход
+    с просьбой подтвердить, живой возврат уже существует, и заказ больше не подходит."""
     for llm in (harness.llm, shadow.llm):
         routes(llm, "refund", "other")
         llm.decides("slot", {"reason": None}, when=saying("Хочу вернуть товар из заказа ORD-1001"))
@@ -218,24 +218,24 @@ async def test_a_replay_is_answered_as_the_live_turn_was_though_the_services_mov
     assert await shadow.drain() == 3
 
     opened, asked, confirmed = await shadow.runs()
-    # The two first turns came to the same thing on both sides, the refund existing or not.
+    # Первые два хода привели к одному и тому же на обеих сторонах — есть возврат или нет.
     assert (opened["diff"], asked["diff"]) == ({}, {})
     assert asked["candidate"]["figures"]["waiting"] == "confirmation"
-    # The only difference is the one the candidate is there to make.
+    # Единственная разница — та, ради которой кандидат и заведён.
     assert confirmed["candidate"]["figures"]["waiting"] == "operator"
     assert set(confirmed["diff"]) == {"outcome"}
 
 
 async def test_an_action_in_a_replay_executes_nothing(shadow: ShadowRig, harness: Harness) -> None:
-    """The other way round: the live dialogue demands an operator, the stable one would not."""
+    """Наоборот: живой диалог требует оператора, а стабильный вариант не потребовал бы."""
     refund(shadow, harness)
-    # A live dialogue on the candidate, which demands an operator before it acts.
+    # Живой диалог на кандидате, а тот требует оператора, прежде чем действовать.
     harness.release = Release(variant="candidate", human_approval_required=True)
     await shadow.enable(variant="stable")
 
     await harness.send(REQUEST)
     await harness.send("Да")
-    assert await harness.refund_allowed() is True  # the operator has not decided yet
+    assert await harness.refund_allowed() is True  # оператор ещё не решил
 
     assert await shadow.drain() == 2
 
@@ -244,7 +244,7 @@ async def test_an_action_in_a_replay_executes_nothing(shadow: ShadowRig, harness
     assert newest["candidate"]["variant"] == "stable"
     assert newest["candidate"]["figures"]["outcome"] == "action_created"
     assert set(newest["diff"]) == {"outcome"}
-    # The replay said the refund was created. The service never heard of it.
+    # Повтор сообщил, что возврат создан. Сервис о нём и не слышал.
     assert await harness.refund_allowed() is True
     assert acted(shadow.requests) == []
 
@@ -253,7 +253,7 @@ async def test_after_a_first_difference_the_turns_that_follow_are_not_compared(
     shadow: ShadowRig, harness: Harness
 ) -> None:
     await shadow.enable()
-    # The live dialogue asks for the order number; the candidate takes the message for a question.
+    # Живой диалог просит номер заказа; кандидат принимает сообщение за вопрос.
     routes(harness.llm, "refund", "other")
     harness.llm.decides("slot", {"reason": REFUND_REASON}, when=saying("Хочу вернуть товар"))
     harness.llm.decides("slot", {"order_id": "ORD-1001", "reason": REFUND_REASON})
@@ -270,7 +270,7 @@ async def test_after_a_first_difference_the_turns_that_follow_are_not_compared(
     await harness.send("ORD-1001")
     assert await shadow.drain() == 1
 
-    # The candidate's scenario ended on the first turn: there is no dialogue left to compare.
+    # Сценарий кандидата закончился на первом ходе: сравнивать больше не с чем.
     _, newest = await shadow.runs()
     assert newest["candidate"] == {
         "result": "skipped",
@@ -278,7 +278,7 @@ async def test_after_a_first_difference_the_turns_that_follow_are_not_compared(
         "reason": "the scenario is closed here",
     }
     assert newest["diff"] == {}
-    # The live dialogue went on as if nothing had happened.
+    # Живой диалог продолжался, как будто ничего не случилось.
     saved = await harness.saved()
     assert saved.status == "active"
     assert (await harness.stats())[-1]["outcome"] == "awaiting_input"
@@ -298,7 +298,7 @@ async def test_two_takers_never_take_the_same_turn_and_what_was_left_running_is_
 
     assert len({item.id for item in taken}) == 2
     assert await shadow.backlog() == {"queued": 1, "running": 2}
-    # A worker went down with two turns in hand. The next one puts them back and replays all three.
+    # Один воркер упал с двумя ходами в работе. Следующий возвращает их и повторяет все три.
     assert await shadow.drain() == 3
     assert await shadow.backlog() == {}
     assert [run["turn_no"] for run in await shadow.runs()] == [1, 2, 3]
@@ -320,7 +320,7 @@ async def test_over_its_budget_for_the_hour_the_worker_waits_and_the_queue_can_b
         registry = shadow.worker.metrics.registry
         assert registry.get_sample_value("support_shadow_queue_items", {"status": "queued"}) == 1.0
 
-        # An hour later the spend is out of the window, and the turn is replayed.
+        # Через час трата уже вне окна бюджета, и ход повторяется.
         advance(harness, hours=2)
         for _ in range(200):
             if not await shadow.backlog():
@@ -335,7 +335,7 @@ async def test_over_its_budget_for_the_hour_the_worker_waits_and_the_queue_can_b
 async def test_a_replay_runs_in_threads_of_its_own_and_says_what_it_ran_on(
     shadow: ShadowRig, harness: Harness
 ) -> None:
-    replay = shadow.worker.replay  # the worker's side, in the namespace of the shadow
+    replay = shadow.worker.replay  # сторона воркера, в пространстве имён тени
     live = Orchestrator(harness.runtime, InMemorySaver(serde=checkpoint_serializer()))
     thread = live.thread(harness.conversation.id, "abc123")
     assert thread == f"{harness.conversation.id}:abc123"
@@ -370,7 +370,7 @@ async def test_a_replay_runs_in_threads_of_its_own_and_says_what_it_ran_on(
         "candidate",
     )
     assert (ended.data["waiting"], ended.data["escalation_reason"]) == (None, None)
-    # The replay wrote its checkpoint under the same scenario id; the live dialogue has none.
+    # Повтор записал свой чекпоинт с тем же идентификатором сценария; у живого диалога его нет.
     pointing = Conversation(id=harness.conversation.id, user_id=ANYA, current_scenario_id="abc123")
     with pytest.raises(StaleScenario):
         await live.open_scenario(pointing)
@@ -383,7 +383,7 @@ async def test_the_database_of_a_replay_refuses_a_write_nobody_planned_for(
     with pytest.raises(DBAPIError, match="read-only"):
         await Store(shadow.reading).audit("unplanned")
 
-    # A write a replay plans for keeps nothing, and says nothing.
+    # Запись, которую повтор собирается сделать, ничего не сохраняет и ничего не пишет в аудит.
     await shadow.store.audit("approval_requested")
     assert await shadow.store.audit_trail(harness.conversation.id) == []
 
@@ -416,5 +416,5 @@ async def test_the_worker_is_built_with_nothing_that_could_change_a_live_dialogu
         with pytest.raises(DBAPIError, match="read-only"):
             await Store(runtime.db).audit("unplanned")
 
-    # Its own service in the traces.
+    # Своё имя сервиса в трейсах.
     assert settings.service_name == "support-bot-shadow"

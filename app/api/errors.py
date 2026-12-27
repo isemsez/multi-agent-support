@@ -1,4 +1,4 @@
-"""One error shape for the whole API: a status, a code for machines, a sentence for a person."""
+"""Один формат ошибки для всего API: статус, код для машин, фраза для человека."""
 
 from __future__ import annotations
 

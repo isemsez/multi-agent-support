@@ -1,4 +1,4 @@
-"""The admin routes: closed without a token, and the work they let an operator do."""
+"""Admin-маршруты: без токена закрыты, и та работа, которую они разрешают оператору."""
 
 from __future__ import annotations
 
@@ -18,12 +18,12 @@ pytestmark = pytest.mark.integration
 
 
 async def with_operator(conversation: Conversation) -> Release:
-    """A variant in which an irreversible action waits for a person."""
+    """Вариант, в котором необратимое действие ждёт человека."""
     return Release(human_approval_required=True)
 
 
 async def refund_awaiting_operator(api: Api) -> tuple[UUID, dict[str, Any]]:
-    """A dialogue confirmed by the customer and now waiting for the operator."""
+    """Диалог, подтверждённый клиентом и ожидающий оператора."""
     api.context.release_of = with_operator
     routes(api.harness.llm, "refund", "other")
     api.harness.llm.decides("slot", {"reason": "не подошёл размер"})
@@ -76,7 +76,7 @@ async def test_an_approval_is_listed_and_the_decision_runs_the_action(api: Api) 
     assert row["action"]["amount"] == 7990.0
     assert row["comments"] == []
 
-    # A message from the customer meanwhile reaches the operator as a comment.
+    # Сообщение клиента тем временем доходит до оператора как комментарий.
     await api.send(conversation_id, "Очень жду")
     [row] = await get_json(api, "/admin/approvals")
     assert [item["text"] for item in row["comments"]] == ["Очень жду"]
@@ -160,7 +160,7 @@ async def test_a_ticket_can_be_read_and_handed_back_to_the_bot(api: Api) -> None
     missing = await api.client.get(f"/admin/tickets/{uuid4()}", headers=ADMIN)
     assert missing.status_code == 404
 
-    # While the ticket is open the bot only takes notes for the operator.
+    # Пока тикет открыт, бот лишь записывает заметки для оператора.
     await api.send(conversation_id, "Ну что там?")
     detail = await get_json(api, f"/admin/tickets/{ticket['id']}")
     assert [row["kind"] for row in detail["messages"]] == [None, "escalation", None, "receipt"]
@@ -172,7 +172,7 @@ async def test_a_ticket_can_be_read_and_handed_back_to_the_bot(api: Api) -> None
     again = await api.client.post(f"/admin/tickets/{ticket['id']}/release", headers=ADMIN)
     assert again.status_code == 409
     assert (await api.state(conversation_id))["status"] == "active"
-    # The bot answers again, and the old router script still holds: the request is unclear.
+    # Бот отвечает снова, и старый сценарий роутера всё ещё действует: запрос непонятен.
     events = await api.send(conversation_id, "Где заказ ORD-1001?")
     assert sse_events(events, "message")[-1]["text"] == texts.CLARIFY
     assert api.harness.llm.count("router") == 2

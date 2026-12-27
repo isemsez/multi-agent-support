@@ -1,5 +1,5 @@
-"""The cleanup erases what is old enough — all of it or none of it — and keeps what is never
-erased."""
+"""Очистка стирает всё достаточно старое — либо целиком,
+либо никак — и хранит то, что не стирается никогда."""
 
 from __future__ import annotations
 
@@ -37,7 +37,8 @@ DAY = timedelta(days=1)
 async def kept(
     db: Database, *, idle: timedelta, turns: int, status: str = "active"
 ) -> Conversation:
-    """A dialogue last written to `idle` ago, with as many turns as messages and as statistics."""
+    """Диалог, который в последний раз был активен `idle`
+    назад, с сообщениями и записями статистики по числу ходов."""
     async with db.session() as session:
         conversation = Conversation(
             user_id="cust_anya",
@@ -71,7 +72,7 @@ async def kept(
 
 
 async def approval(db: Database, conversation: Conversation, status: str) -> Approval:
-    """An action of the dialogue: waiting for an operator, or decided by one."""
+    """Действие диалога: ждёт оператора или решено оператором."""
     async with db.session() as session:
         row = Approval(
             conversation_id=conversation.id,
@@ -89,7 +90,7 @@ async def approval(db: Database, conversation: Conversation, status: str) -> App
 
 
 async def shadowed(db: Database, conversation: Conversation, *, turn: int) -> None:
-    """A turn in the shadow queue and what the worker made of it."""
+    """Ход в очереди тени и то, что воркер из него сделал."""
     async with db.session() as session:
         item = ShadowQueueItem(
             conversation_id=conversation.id,
@@ -128,7 +129,8 @@ async def ticket(db: Database, conversation: Conversation) -> Ticket:
 
 
 async def checkpointed(db: Database, thread: str) -> None:
-    """What LangGraph keeps of a thread, by its own saver: the checkpoint, its blobs, its writes."""
+    """Что LangGraph хранит о потоке через собственный
+    чекпоинтер: чекпоинт, его блобы и его записи."""
     async with AsyncPostgresSaver.from_conn_string(
         db.engine.url.render_as_string(hide_password=False).replace("+psycopg", "", 1)
     ) as saver:
@@ -148,7 +150,7 @@ async def count(db: Database, model: type) -> int:
 
 
 async def threads(db: Database, prefix: str) -> int:
-    """How many checkpoint rows there are for the threads of a dialogue."""
+    """Сколько строк чекпоинтов приходится на потоки диалога."""
     rows = 0
     async with db.engine.connect() as connection:
         for table in CHECKPOINT_TABLES:
@@ -252,7 +254,7 @@ async def test_turn_statistics_past_their_age_go_wherever_they_are(db: Database)
 
     erased = await cleanup.run(db, now=NOW, apply=True)
 
-    # The old dialogue took its three-month-old statistics with it; one more was past its age.
+    # Старый диалог унёс с собой свою трёхмесячную статистику; ещё одна строка пережила свой срок.
     assert (erased.dialogues, erased.content.turn_stats, erased.old_turn_stats) == (1, 1, 1)
     left = await Store(db).conversation(live.id)
     assert left is not None and left.turn_count == 1
@@ -273,7 +275,8 @@ async def test_what_was_erased_is_not_spoken_of_twice(db: Database) -> None:
 async def test_when_one_table_refuses_nothing_goes(db: Database) -> None:
     old = await kept(db, idle=31 * DAY, turns=2)
     await approval(db, old, "pending")
-    # A table added after the cleanup was written, pointing at a dialogue with no cascade.
+    # Таблица, которую добавили уже после того, как написали
+    # очистку; она указывает на диалог без каскадного удаления.
     async with db.engine.begin() as connection:
         await connection.execute(
             text("CREATE TABLE added_later (conversation_id uuid REFERENCES conversations(id))")
@@ -285,7 +288,7 @@ async def test_when_one_table_refuses_nothing_goes(db: Database) -> None:
     with pytest.raises(IntegrityError):
         await cleanup.run(db, now=NOW, apply=True)
 
-    # The messages, the approval still pending, the dialogue: all as they were, and nothing said.
+    # Сообщения на месте, одобрение всё ещё ждёт, диалог на месте: и в аудите ничего не появилось.
     assert await Store(db).conversation(old.id) is not None
     assert await count(db, Message) == 2
     assert [row.status for row in await _approvals(db, old.id)] == ["pending"]

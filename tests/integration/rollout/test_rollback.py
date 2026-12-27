@@ -1,4 +1,4 @@
-"""One command takes a release back: the variant, the prompts, the index of the knowledge base."""
+"""Одна команда откатывает релиз: вариант, промпты, индекс базы знаний."""
 
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ async def test_the_prompts_go_back_to_a_version(releases: Releases, harness: Har
 
     rolled = await Rollback(releases, by="operator").run("prompts", "1", reason="v2 rambles")
 
-    # Every prompt of the repository has a version 1, so every one of them is pinned there.
+    # У каждого промпта репозитория есть версия 1, поэтому каждый закреплён на ней.
     assert rolled.said == f"{len(PromptRegistry().ids())} prompts run at version 1"
     assert (await releases.of(await harness.saved())).prompts == dict.fromkeys(
         PromptRegistry().ids(), 1
@@ -68,8 +68,8 @@ async def test_the_prompts_go_back_to_a_version(releases: Releases, harness: Har
 async def test_the_knowledge_base_goes_back_to_a_version_and_on_to_the_previous_one(
     releases: Releases, harness: Harness
 ) -> None:
-    """The knowledge base as shipped keeps the first version of the policy of refunds, next to
-    the second one that is in service."""
+    """База знаний в поставке хранит первую версию
+    политики возвратов рядом со второй, которая в работе."""
     rolled = await Rollback(releases, by="operator").run(
         "index", "1", reason="the new wording misleads"
     )
@@ -94,8 +94,8 @@ async def test_the_knowledge_base_goes_back_to_a_version_and_on_to_the_previous_
         "by": "operator",
     }
 
-    # And on from there: each document to the version before the one in service. The documents
-    # that have only one version are left alone.
+    # И дальше — от работающей: каждый документ возвращается к версии
+    # перед ней. Документы с единственной версией остаются нетронутыми.
     again = await Rollback(releases, by="operator").run("index", "previous")
 
     assert again.moved == [("refund_policy", "2")]

@@ -1,4 +1,4 @@
-"""The stream that keeps a turn running when its reader goes away, and the shape of an event."""
+"""Поток, который не даёт ходу остановиться, когда его читатель ушёл, и форма события."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ async def test_the_turn_runs_to_its_end_after_the_reader_leaves() -> None:
     reader = stream.read()
     assert (await anext(reader)).data["name"] == "a"
 
-    # The browser is gone after the first event. The turn is not.
+    # Браузера после первого события больше нет. Ход продолжается.
     stream.detach()
     await stream.task
 
@@ -53,7 +53,7 @@ async def test_a_quiet_turn_keeps_the_line_open(monkeypatch: pytest.MonkeyPatch)
     events = [event async for event in TurnStream(quiet()).read()]
 
     assert events[-1] == Event("done", {})
-    assert events[0] is None  # nothing came for a while: the reader is told to hold the line
+    assert events[0] is None  # долго ничего не приходило: читателю велено ждать
     await asyncio.sleep(0)
 
 

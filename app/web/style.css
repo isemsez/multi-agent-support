@@ -1,4 +1,4 @@
-/* One stylesheet for the chat and the operator's console. No build step, no framework. */
+/* Один файл стилей для чата и интерфейса оператора. Без сборки, без фреймворка. */
 
 :root {
   --ink: #1c2330;
@@ -84,7 +84,7 @@ a.ghost {
 
 .ghost:hover { border-color: var(--accent); color: var(--accent); }
 
-/* Links of one kind, side by side: where to look at what the service did. */
+/* Ссылки одного вида, рядом друг с другом: где посмотреть, что сделал сервис. */
 .links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 14px; }
 
 .layout {
@@ -215,7 +215,7 @@ a.ghost {
 .summary dt { color: var(--muted); }
 .summary dd { margin: 0; font-variant-numeric: tabular-nums; }
 
-/* The operator's console */
+/* Интерфейс оператора */
 
 .console { width: min(1100px, 100%); margin: 0 auto; padding: 20px; display: grid; gap: 16px; }
 .console section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
@@ -242,10 +242,10 @@ button.small { padding: 5px 10px; font-size: 13px; }
 .flash { min-height: 1.5em; font-size: 14px; color: var(--ok); }
 .flash.error { color: #b42318; }
 
-/* The release console */
+/* Консоль релиза */
 
 .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 0 0 12px; }
-/* Six figures of the shadow read better in two even rows than five and one. */
+/* Шесть цифр тени лучше читаются в двух ровных рядах, чем в пяти и одном. */
 #shadow-figures { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 .figure { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
 .figure .label { display: block; font-size: 12px; color: var(--muted); }
@@ -256,12 +256,12 @@ button.small { padding: 5px 10px; font-size: 13px; }
 .dot.stable { background: var(--accent); }
 .dot.candidate { background: var(--warn); }
 
-/* How the new dialogues are shared: the stable variant, then the candidate. */
+/* Как делятся новые диалоги: сначала стабильный вариант, потом кандидат. */
 .split { display: flex; height: 8px; margin: 0 0 12px; border-radius: 999px; overflow: hidden; }
 .split .stable { flex: 1; background: var(--accent); }
 .split .candidate { width: 0; background: var(--warn); }
 
-/* The auto-rollback: what it is doing, and on what figures, each on a line of its own. */
+/* Автооткат: что он делает и на каких цифрах, каждое — на своей строке. */
 .canary { margin: 0 0 14px; font-size: 14px; }
 .canary .line { display: block; }
 .canary .label { color: var(--muted); margin-right: 6px; }
@@ -278,7 +278,7 @@ button.small { padding: 5px 10px; font-size: 13px; }
 .chip.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
 td select { padding: 4px 8px; font-size: 13px; }
 
-/* A rollback: one row for each target — what is taken back, to what, and its button. */
+/* Откат: по строке на каждую цель — что откатывается, на что и её кнопка. */
 .rollbacks .hint { display: block; font-size: 13px; color: var(--muted); }
 .rollbacks td:last-child { text-align: right; white-space: nowrap; }
 

@@ -1,4 +1,4 @@
-"""Calls orders-service over HTTP and maps its error contract into ours."""
+"""Обращается к orders-service по HTTP и переводит его контракт ошибок в наш."""
 
 from __future__ import annotations
 

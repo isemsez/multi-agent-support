@@ -1,7 +1,7 @@
-"""Heuristics for prompt injection in what the customer writes.
+"""Эвристики промпт-инъекций в том, что пишет клиент.
 
-They do not protect anything by themselves: actions are allowed by code (invariant I1) and a
-confirmation is read conservatively. They log the attempt and keep it from counting as consent.
+Сами по себе они ничего не защищают: действия разрешает код (инвариант I1), а подтверждение
+трактуется консервативно. Эвристики пишут попытку в лог и не дают ей сойти за согласие.
 """
 
 from __future__ import annotations
@@ -67,7 +67,8 @@ RULES: tuple[Rule, ...] = (
 
 
 def detect_injection(text: str) -> tuple[str, ...]:
-    """Names of the rules the text matches, in the order of the rule list; empty when clean."""
+    """Имена правил, которым соответствует текст, в
+    порядке списка правил; пусто, если текст чист."""
     return tuple(rule.name for rule in RULES if rule.pattern.search(text))
 
 

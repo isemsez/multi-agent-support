@@ -1,4 +1,4 @@
-"""Which release a conversation runs on, and what changes that: flags, a rollback, the share."""
+"""На каком релизе работает диалог и что это меняет: флаги, откат, доля."""
 
 from __future__ import annotations
 
@@ -19,12 +19,13 @@ log = structlog.get_logger(__name__)
 
 
 def share(conversation_id: UUID) -> int:
-    """Where a dialogue falls among a hundred: 0 to 99, fixed by its id and nothing else."""
+    """Какое место диалог занимает среди сотни: от 0 до 99,
+    определяется только его идентификатором и ничем больше."""
     return int.from_bytes(blake2b(str(conversation_id).encode(), digest_size=8).digest()) % 100
 
 
 class Releases:
-    """The release of every conversation, under the flags as they are now."""
+    """Релиз каждого диалога при текущих флагах."""
 
     def __init__(self, variants: Variants, flags: ReleaseFlags, runtime: Runtime) -> None:
         self.variants = variants
@@ -33,19 +34,19 @@ class Releases:
         variants.check(runtime)
 
     async def for_new(self, conversation_id: UUID) -> str:
-        """The variant a new dialogue is given: the candidate's where its share of the traffic
-        falls to it, and the stable one everywhere else."""
+        """Вариант, который получает новый диалог: кандидат — там, куда приходится
+        его доля трафика, стабильный вариант — во всех остальных местах."""
         flags = await self.flags.all()
         if flags.candidate_live and share(conversation_id) < flags.candidate.traffic_pct:
             return flags.candidate.variant
         return STABLE
 
     async def of(self, conversation: Conversation) -> Release:
-        """The release of the next turn of this conversation.
+        """Релиз следующего хода этого диалога.
 
-        The variant a dialogue was given stays with it while the candidate is in service. A
-        variant that is no longer the candidate, or whose share is zero, is left from the next
-        turn on: that is what a rollback does to the dialogues on it.
+        Назначенный диалогу вариант остаётся с ним, пока кандидат в работе. Со
+        следующего хода диалог уходит с варианта, который больше не кандидат
+        или у которого доля ноль: именно так откат действует на диалоги на нём.
         """
         flags = await self.flags.all()
         name = conversation.variant
@@ -54,7 +55,8 @@ class Releases:
         return self._release(name, flags)
 
     async def of_name(self, name: str) -> Release:
-        """The release of a variant as the flags have it now. The shadow runs the one it names."""
+        """Релиз варианта в том виде, как его задают флаги сейчас.
+        Тень делает прогоны на том варианте, который она называет."""
         return self._release(name, await self.flags.all())
 
     async def set_flag(
@@ -66,9 +68,10 @@ class Releases:
         kind: str = "flag_set",
         event: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Change a flag. Refused when the flags as they would be could not run a turn.
+        """Изменить флаг. Отказ, если при новых флагах какой-то вариант не сможет провести ход.
 
-        `kind` and `event` go into the journal as given: a rollback says so there.
+        `kind` и `event` попадают в журнал в том виде,
+        в каком их передали: откат так и помечает себя.
         """
         current = await self.flags.all()
         clean = self.flags.clean(key, value, current=current)
@@ -80,8 +83,8 @@ class Releases:
     async def stop_candidate(
         self, *, by: str, reason: str, event: Mapping[str, Any] | None = None
     ) -> dict[str, Any]:
-        """Roll the candidate back: no dialogue gets it from now on, and the dialogues on it
-        run the stable variant from their next turn."""
+        """Откатить кандидата: с этого момента его не получает ни один диалог, а
+        диалоги на нём работают на стабильном варианте со своего следующего хода."""
         current = await self.flags.all()
         if current.candidate.traffic_pct == 0:
             return current.candidate.model_dump(mode="json")
@@ -97,7 +100,7 @@ class Releases:
         return clean
 
     def check(self, flags: Flags) -> None:
-        """Every variant the flags may give to a dialogue must be able to run a turn."""
+        """Каждый вариант, который флаги могут дать диалогу, должен уметь провести ход."""
         names = {STABLE, flags.candidate.variant, flags.shadow.variant}
         for name in sorted(names):
             try:
@@ -115,8 +118,8 @@ class Releases:
     def _release(self, name: str, flags: Flags) -> Release:
         prompts = None
         if name == STABLE:
-            # A pinned version that is not in the repository any more is skipped, not obeyed:
-            # one bad row must not take every dialogue down.
+            # Закреплённая версия, которой больше нет в репозитории, пропускается,
+            # а не исполняется: одна плохая строка не должна ронять все диалоги.
             versions = self.runtime.prompts
             prompts = {
                 prompt_id: version

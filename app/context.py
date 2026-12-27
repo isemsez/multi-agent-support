@@ -1,6 +1,6 @@
-"""Composition root: the objects the routes share, built once from the settings.
+"""Композиционный корень: объекты, которыми делятся маршруты, собранные один раз из настроек.
 
-Tests build one from fakes and hand it to `create_app`.
+Тесты собирают его из подставных моделей и передают в `create_app`.
 """
 
 from __future__ import annotations
@@ -47,16 +47,17 @@ from app.state.repositories import Store
 
 log = structlog.get_logger(__name__)
 
-#: The release a conversation's next turn runs on. The rollout module replaces it.
+#: Релиз, на котором выполнится следующий ход диалога. Его подменяет модуль внедрения.
 ReleaseOf = Callable[[Conversation], Awaitable[Release]]
-#: The variant a new dialogue is given.
+#: Вариант, который получает новый диалог.
 VariantFor = Callable[[UUID], Awaitable[str]]
 
 Closer = Callable[[], Awaitable[None]]
 
 
 async def stable(conversation: Conversation) -> Release:
-    """No rollout: every conversation runs the stable variant it was created with."""
+    """Без механизма внедрения: каждый диалог работает
+    на стабильном варианте, с которым был создан."""
     return Release(variant=conversation.variant or "stable")
 
 
@@ -65,7 +66,7 @@ async def always_stable(conversation_id: UUID) -> str:
 
 
 def model_names(settings: Settings) -> list[str]:
-    """The models the settings name. Their series exist from the start, at zero."""
+    """Модели, названные в настройках. Их ряды существуют с самого начала и с нуля."""
     return [
         name
         for name in (settings.model_small, settings.model_large, settings.local_small_model)
@@ -74,7 +75,7 @@ def model_names(settings: Settings) -> list[str]:
 
 
 def embedder_for(settings: Settings, redis: Redis | None) -> OllamaEmbedder:
-    """The embedder, with its cache where a text embedded once is not embedded again."""
+    """Эмбеддер со своим кэшем: эмбеддинг текста вычисляется один раз."""
     return OllamaEmbedder(
         settings.ollama_base_url,
         settings.embedding_model,
@@ -84,12 +85,14 @@ def embedder_for(settings: Settings, redis: Redis | None) -> OllamaEmbedder:
 
 
 def startup_notes(settings: Settings) -> None:
-    """What is missing to use everything, said once where the one who started it reads."""
+    """Чего не хватает, чтобы задействовать всё. Говорится один
+    раз, там, где это прочитает тот, кто запустил приложение."""
     if settings.llm_api_key is None:
-        # The application starts all the same: the keyword rules work, answers need the key.
+        # Приложение всё равно запускается: правила по
+        # ключевым словам работают, для ответов нужен ключ.
         log.warning("llm.not_configured", hint="put DEEPSEEK_API_KEY into .env")
     if settings.admin_enabled and settings.admin_token is None:
-        # The console opens all the same, and its sign-in answers "not found" without a token.
+        # Консоль всё равно открывается, а вход в неё без токена отвечает «не найдено».
         log.warning(
             "admin.not_configured", hint="set ADMIN_TOKEN in .env to use the operator console"
         )
@@ -104,7 +107,7 @@ class AppContext:
     limiter: RateLimiter | None
     lock: ConversationLock
     llm: LlmClient
-    #: The price catalogue: what a call costs in dollars, and the rate that shows it in roubles.
+    #: Каталог цен: сколько стоит вызов в долларах и курс, который переводит его в рубли.
     pricing: Pricing
     tools: SupportTools
     embedder: Embedder
@@ -112,18 +115,19 @@ class AppContext:
     orchestrator: Orchestrator
     release_of: ReleaseOf = stable
     variant_for: VariantFor = always_stable
-    #: Variants, flags and rollbacks. Tests build a context without it.
+    #: Варианты, флаги и откаты. Тесты собирают контекст без него.
     releases: Releases | None = None
-    #: Watches the traffic of the candidate while it serves. Tests look by hand instead.
+    #: Следит за трафиком кандидата, пока тот обслуживает. В тестах смотрят вручную.
     canary: Canary | None = None
-    #: Reaches the fault injection of the mock services for the console. Tests route it in process.
+    #: Доводит до интерфейса оператора включение сбоя в
+    #: mock-сервисах. В тестах это работает внутри процесса.
     chaos: Chaos | None = None
     closers: list[Closer] = field(default_factory=list)
-    #: The time the service reads. Tests freeze it; production asks the clock.
+    #: Время, которое читает сервис. Тесты его замораживают; рабочий режим спрашивает у часов.
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
-    #: Spans and counters of the process. `/metrics` reads its registry.
+    #: Спаны и счётчики процесса. `/metrics` читает его реестр.
     obs: Observability = field(default_factory=lambda: Observability(Tracing(None), Metrics()))
-    #: Anything a later step shares with the interface, such as the versions of the prompts.
+    #: Всё, чем последующий шаг поделится с интерфейсом, — например версии промптов.
     extra: dict[str, Any] = field(default_factory=dict)
 
     async def close(self) -> None:
@@ -133,14 +137,15 @@ class AppContext:
 
 @asynccontextmanager
 async def open_context(settings: Settings) -> AsyncIterator[AppContext]:
-    """Build everything from the settings and take it apart afterwards."""
+    """Собрать всё из настроек, а после разобрать."""
     configure_logging(settings.log_level, console=settings.log_format == "console")
     if settings.environment == "demo" and settings.admin_token is None:
-        # A demo keeps no token in a file: each run makes one and shows it on the console.
-        # It is printed, not logged: a secret does not belong in a line a collector keeps.
+        # В демо токен не хранится в файле: каждый запуск создаёт новый и показывает его на консоли.
+        # Токен печатается, а не пишется в лог: секрету не место в строке, которую сохранит сборщик.
         settings.admin_token = SecretStr(secrets.token_urlsafe(24))
         print(f"\n  ADMIN_TOKEN={settings.admin_token.get_secret_value()}\n", flush=True)
-    # Read once: the client prices by it, the interface shows roubles by it, and it says the rate.
+    # Читается один раз: клиент считает по нему стоимость,
+    # интерфейс показывает в нём рубли, в нём задан курс.
     pricing = Pricing.load()
     obs = Observability(
         Tracing(settings),
@@ -172,8 +177,8 @@ async def open_context(settings: Settings) -> AsyncIterator[AppContext]:
             store=store,
             prompts=prompts,
             obs=obs,
-            # Every finished customer turn is offered to the shadow queue, which keeps it when
-            # the flag asks for that.
+            # Каждый завершённый ход клиента предлагается очереди
+            # тени; она сохраняет его, когда флаг этого требует.
             after_turn=ShadowQueue(db, flags).offer,
         )
         checkpointer = await stack.enter_async_context(
@@ -182,14 +187,15 @@ async def open_context(settings: Settings) -> AsyncIterator[AppContext]:
             )
         )
         startup_notes(settings)
-        # Every variant must be able to run a turn before the first dialogue gets one.
+        # Каждый вариант должен уметь провести ход до того, как первый диалог его получит.
         releases = Releases(Variants.load(), flags, runtime)
         canary: Canary | None = None
         if settings.environment != "test":
             canary = Canary(db, releases)
             stop = asyncio.Event()
             watching = asyncio.create_task(canary.watch(stop))
-            # Pushed last, closed first: it stops before anything it reads is taken apart.
+            # Добавляется последним и закрывается первым: он
+            # останавливается до того, как разберут то, что он читает.
             stack.push_async_callback(_stop_watching, watching, stop)
         log.info(
             "app.started",
@@ -215,7 +221,7 @@ async def open_context(settings: Settings) -> AsyncIterator[AppContext]:
             variant_for=releases.for_new,
             releases=releases,
             canary=canary,
-            # The services answer the fault injection to the token of the application.
+            # Сервисы отвечают на включение сбоя только по токену приложения.
             chaos=Chaos(
                 {
                     "orders": settings.orders_service_url,

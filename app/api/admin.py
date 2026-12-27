@@ -1,4 +1,4 @@
-"""The admin routes: approvals waiting for a decision, tickets of the escalations."""
+"""Admin-маршруты: одобрения в ожидании решения и тикеты эскалаций."""
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ async def release_ticket(ticket_id: UUID, service: Service) -> dict[str, Any]:
 
 @router.get("/observability")
 async def observability(request: Request) -> dict[str, Any]:
-    """Where to look at what happened: the dashboard, the traces, the raw counters."""
+    """Куда смотреть, что произошло: дашборд, трейсы, сырые счётчики."""
     settings = request.app.state.settings
     base = settings.grafana_url.rstrip("/")
     return {

@@ -1,4 +1,4 @@
-"""Minimal key-value interface with a Redis and an in-memory implementation."""
+"""Минимальный интерфейс «ключ — значение» с реализациями на Redis и в памяти."""
 
 from __future__ import annotations
 
@@ -23,7 +23,8 @@ class KeyValueStore(Protocol):
 
 
 class RedisKeyValue:
-    """Redis-backed store. Redis problems surface as `RedisError`; callers decide how to fail."""
+    """Хранилище на Redis. Проблемы Redis проявляются как
+    `RedisError`; вызывающие сами решают, как отказывать."""
 
     def __init__(self, url: str) -> None:
         self._redis: Redis = Redis.from_url(url, decode_responses=True)
@@ -55,7 +56,7 @@ class _Entry:
 
 
 class InMemoryKeyValue:
-    """Store for tests and for running a mock service without Redis."""
+    """Хранилище для тестов и для работы mock-сервиса без Redis."""
 
     def __init__(self) -> None:
         self._data: dict[str, _Entry] = {}

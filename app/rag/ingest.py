@@ -1,7 +1,7 @@
-"""Build the vector and full-text index from data/knowledge.
+"""Построить векторный и полнотекстовый индекс из data/knowledge.
 
-Usage: `python -m app.rag.ingest` (also `make ingest`). Re-running is cheap: a document whose
-content did not change is skipped, and its runtime activation state is left alone.
+Использование: `python -m app.rag.ingest` (также `make ingest`). Повторный запуск дёшев:
+документ с неизменным содержимым пропускается, и его текущее состояние активации не трогается.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ CHUNK_NAMESPACE = uuid5(NAMESPACE_DNS, "multi-agent-support.rag.chunk")
 
 
 def chunk_id(doc_id: str, version: str, position: int) -> UUID:
-    """Deterministic, so re-ingestion overwrites the same row instead of duplicating it."""
+    """Детерминированный: повторная загрузка перезаписывает ту же строку, а не плодит дубликаты."""
     return uuid5(CHUNK_NAMESPACE, f"{doc_id}:{version}:{position}")
 
 
@@ -38,7 +38,7 @@ class IngestReport:
     doc_id: str
     version: str
     chunks: int
-    # indexed: new version; rebuilt: content changed; unchanged: same checksum
+    # indexed: новая версия; rebuilt: изменено содержимое; unchanged: контрольная сумма та же
     status: str
 
 
@@ -57,7 +57,7 @@ async def index_document(
     await session.execute(
         delete(RagChunk).where(RagChunk.doc_id == doc_id, RagChunk.version == version)
     )
-    # The document and version rows come first: every chunk references them.
+    # Строки документа и версии создаются первыми: каждый чанк ссылается на них.
     if await session.get(RagDocument, doc_id) is None:
         session.add(
             RagDocument(doc_id=doc_id, title=document.title, source_path=document.source_path)
@@ -85,7 +85,7 @@ async def index_document(
         )
         for chunk, vector in zip(chunks, vectors, strict=True)
     )
-    # A version marked active in its front matter becomes the one readers see.
+    # Версия, помеченная активной в front matter, становится той, которую видят читатели.
     if document.active:
         await activate(session, doc_id, version, by="ingest")
     await session.commit()
@@ -104,7 +104,7 @@ async def _chunk_count(session: AsyncSession, doc_id: str, version: str) -> int:
 async def ingest_directory(
     session: AsyncSession, directory: Path, embedder: Embedder
 ) -> list[IngestReport]:
-    # File-system calls leave the event loop free while embeddings are computed.
+    # Вызовы файловой системы не блокируют цикл событий, пока считаются эмбеддинги.
     paths = await asyncio.to_thread(lambda: sorted(directory.glob("*.md")))
     if not paths:
         raise FileNotFoundError(f"no .md documents in {directory}")

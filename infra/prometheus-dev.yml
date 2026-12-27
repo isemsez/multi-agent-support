@@ -1,4 +1,4 @@
-# Prometheus scrape config for `make dev`: app and mock services run on the host.
+# Конфигурация опроса Prometheus для `make dev`: приложение и mock-сервисы работают на хосте.
 global:
   scrape_interval: 5s
   evaluation_interval: 15s
@@ -7,13 +7,12 @@ scrape_configs:
   - job_name: support-bot
     static_configs:
       - targets: ["host.docker.internal:8000"]
-  # The shadow worker replays live turns on the candidate. Its model calls cost real money and
-  # are read under the names the application uses; no turn of a replay is counted by it.
+  # Воркер тени повторяет живые ходы на кандидате. Его вызовы моделей стоят реальных денег
+  # и читаются под именами приложения; ни один ход повторного прогона не идёт в счёт.
   - job_name: support-bot-shadow
     static_configs:
       - targets: ["host.docker.internal:8003"]
-  # The metrics carry the name of their service themselves (`service`); a target label would
-  # take that name from them.
+  # Метрики сами несут имя своего сервиса (`service`); метка цели отняла бы у них это имя.
   - job_name: mock-services
     static_configs:
       - targets:

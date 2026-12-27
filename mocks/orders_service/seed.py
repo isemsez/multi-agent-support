@@ -1,4 +1,4 @@
-"""Seed data. Ages are relative to the clock, so the demo does not expire."""
+"""Данные семени. Возраст отсчитывается от часов, поэтому у демо ничего не истекает."""
 
 from __future__ import annotations
 

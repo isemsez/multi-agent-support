@@ -1,4 +1,4 @@
-"""JSON extraction and the validate-and-repair loop."""
+"""Извлечение JSON и цикл проверки с починкой."""
 
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ async def test_a_valid_answer_costs_one_call() -> None:
     request = fake.requests[0]
     assert request.json_mode is True
     assert request.prompt_id == "router.classify"
-    # JSON mode needs the word "json" and the schema in the prompt, before the conversation.
+    # Режиму JSON нужны слово «json» и схема в промпте, до диалога.
     assert "json" in request.messages[0]["content"].lower()
     assert '"intent"' in request.messages[0]["content"]
     assert request.messages[1] == MESSAGES[0]

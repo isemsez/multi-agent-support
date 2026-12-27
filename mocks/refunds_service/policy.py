@@ -1,4 +1,4 @@
-"""Refund eligibility rules. They mirror the active version of the refund policy."""
+"""Правила права на возврат. Они повторяют активную версию политики возврата."""
 
 from __future__ import annotations
 

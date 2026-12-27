@@ -1,7 +1,7 @@
-"""Rules that need no model. They run before everything else and take precedence over everything.
+"""Правила, которым модель не нужна. Они выполняются раньше всего и имеют приоритет над всем.
 
-Three groups: what the customer asks for without saying it precisely (a human, a withdrawal),
-how an answer to a question is read, and what can be pulled out of a message by pattern.
+Три группы: что клиент просит, не формулируя точно (человека, отзыв действия);
+как читается ответ на вопрос; что можно вытащить из сообщения по шаблону.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import re
 from app.guardrails.injection import looks_like_injection
 from app.orchestrator.state import Confirmation, Intent, PendingAction
 
-# A request for a human being: the dialogue is handed over at once, arguing is pointless.
+# Просьба позвать человека: диалог сразу передают оператору, спорить бессмысленно.
 HUMAN = re.compile(
     r"(позовите|дайте|переведите|соедините|свяжите|передайте|требую|настаиваю)\b[^.!?]{0,25}"
     r"\b(человек|оператор|сотрудник)"
@@ -22,7 +22,7 @@ HUMAN = re.compile(
     re.IGNORECASE,
 )
 
-# Withdrawing an action. Clear at the start of a message; "передумал" is clear anywhere.
+# Отзыв действия. Распознаётся в начале сообщения; «передумал» — в любом месте.
 DECLINE = re.compile(
     r"^\W*(нет|не надо|не нужно|не подтверждаю|отмените|отмена|не хочу|откажусь|стоп|отказ"
     r"|не соглашаюсь|no)\b"
@@ -30,14 +30,14 @@ DECLINE = re.compile(
     re.IGNORECASE,
 )
 
-# The answer to a failure names one of the three ways the question offered, in any form the
-# customer puts it. The word alone says it: a hand-over, a closing. Read where a failure is
-# answered, and nowhere else — in another answer an operator may be merely spoken of.
+# Ответ на сбой называет один из трёх путей, которые предложил вопрос, в любой форме, какую
+# выберет клиент. Само слово уже решает: передача оператору или закрытие. Читается там,
+# где отвечают на сбой, и нигде больше — в другом ответе оператора могут просто упомянуть.
 OPERATOR = re.compile(r"\b(оператор|человек|сотрудник|менеджер)\w*", re.IGNORECASE)
-# закрыть, закройте, закрою: the vowel after «закр» is all that tells the forms apart.
+# закрыть, закройте, закрою: формы различает только гласная после «закр».
 CLOSING = re.compile(r"\b(закр[оыа]\w*|заверш\w*)", re.IGNORECASE)
 
-# Consent is explicit: the whole message is a yes, with a short tail at most.
+# Согласие явное: всё сообщение — «да», максимум с коротким хвостом.
 CONFIRM = re.compile(
     r"^\W*(да|подтверждаю|согласен|согласна|ок|ok|yes|конечно|верно)\b[^.!?]{0,40}$",
     re.IGNORECASE,
@@ -45,21 +45,20 @@ CONFIRM = re.compile(
 
 ORDER_ID = re.compile(r"\b(?:ord|order|заказ)[\s#№-]*(\d{3,8})\b", re.IGNORECASE)
 BARE_ID = re.compile(r"^\D*(\d{3,8})\D*$")
-# A number is an amount only with a currency right behind it; "заказ 1001" stays an order.
+# Число — сумма, только если сразу за ним стоит валюта; «заказ 1001» остаётся заказом.
 AMOUNT = re.compile(r"(\d[\d\s]{0,10})\s*(?:руб(?:лей|ля|л\.?)?|₽|р\.)", re.IGNORECASE)
 
-# Read top to bottom: a refund beats a cancellation, a cancellation beats a status question.
-#: Asking how an order is doing, as distinct from asking how delivery works.
+# Читается сверху вниз: возврат важнее отмены, отмена важнее вопроса о
+#: статусе. «Как мой заказ?» — это не вопрос о том, как устроена доставка.
 ORDER_STATE = (
     r"где (мой |свой )?заказ|статус|когда (приедет|придёт|придет|прибудет|доставят|будет)"
     r"|не приш|не прие|не высыла|не отправ|мои заказы|долго|ид[её]т заказ"
 )
 KEYWORDS: tuple[tuple[Intent, str], ...] = (
-    # `верни` is the request itself — "верните", "верни" — where `вернут` only asks whether
-    # they will.
+    # `верни` — сама просьба («верните», «верни»); `вернут` лишь спрашивает, вернут ли.
     ("refund", r"возврат|верни|вернут|возвращ|деньги|денег|средств|refund"),
     ("cancel", r"отмен|передумал (покупать|заказывать)|не хочу (этот |этот заказ)|cancel"),
-    # A customer asks to be told, not how: "отследите", "доставлен?", "когда получу".
+    # Клиент просит сообщить, а не объяснить как: «отследите», «доставлен?», «когда получу».
     ("order_status", rf"{ORDER_STATE}|доставк|отслед|трек|доставлен|доставили|получ"),
     (
         "faq",
@@ -68,10 +67,10 @@ KEYWORDS: tuple[tuple[Intent, str], ...] = (
     ),
 )
 
-#: Below the router threshold on purpose: the rules are a fallback, never a confident answer.
+#: Намеренно ниже порога роутера: правила — подстраховка, а не уверенный ответ.
 KEYWORD_CONFIDENCE = 0.55
 
-# A question about how things work is a question to the knowledge base, whatever it names.
+# Вопрос о том, как что-то устроено, — вопрос к базе знаний, что бы он ни называл.
 QUESTION = re.compile(
     r"^\W*(а |а, )?(как|какие|какой|какая|сколько|почему|можно ли|в течение|при каких"
     r"|что делать)\b",
@@ -88,18 +87,18 @@ def withdraws(text: str) -> bool:
 
 
 def names_operator(text: str) -> bool:
-    """The answer to a failure speaks of an operator: a hand-over, whatever form the word takes."""
+    """Ответ на сбой говорит об операторе: передача оператору, в любой форме слова."""
     return OPERATOR.search(text) is not None
 
 
 def closes(text: str) -> bool:
-    """The answer to a failure asks to close the request, as the question offered."""
+    """Ответ на сбой просит закрыть обращение, как и предлагал вопрос."""
     return CLOSING.search(text) is not None
 
 
 def keyword_intent(text: str) -> Intent | None:
     if QUESTION.match(text):
-        # A question that names an order and asks how it is doing is about that order.
+        # Вопрос, который называет заказ и спрашивает, как он, — вопрос об этом заказе.
         if extract_order_id(text) is not None and re.search(ORDER_STATE, text, re.IGNORECASE):
             return "order_status"
         return "faq"
@@ -110,7 +109,7 @@ def keyword_intent(text: str) -> Intent | None:
 
 
 def extract_order_id(text: str) -> str | None:
-    """The order number of the message, normalized to `ORD-1001`; bare digits count too."""
+    """Номер заказа из сообщения, приведённый к виду `ORD-1001`; одни цифры тоже считаются."""
     match = ORDER_ID.search(text)
     if match is not None:
         return f"ORD-{match.group(1)}"
@@ -118,7 +117,7 @@ def extract_order_id(text: str) -> str | None:
     if bare is None:
         return None
     amount = AMOUNT.search(text)
-    # A lone number with a currency behind it is a sum, not an order.
+    # Одинокое число, за которым стоит валюта, — сумма, а не заказ.
     if amount is not None and amount.group(1).replace(" ", "") == bare.group(1):
         return None
     return f"ORD-{bare.group(1)}"
@@ -130,9 +129,9 @@ def extract_amount(text: str) -> float | None:
 
 
 def read_confirmation(text: str, pending: PendingAction) -> Confirmation | None:
-    """Read the answer to a confirmation by rules; `None` means the model has to decide."""
+    """Читает ответ на подтверждение по правилам; `None` значит, что решать должна модель."""
     if looks_like_injection(text):
-        # An attempt to talk the bot into acting is not consent, whatever it says.
+        # Попытка уговорить бота действовать — не согласие, что бы она ни говорила.
         return Confirmation(decision="unclear", source="rules")
     if withdraws(text):
         return Confirmation(decision="decline", source="rules")

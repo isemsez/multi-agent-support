@@ -1,4 +1,4 @@
-"""API and domain models of the orders service."""
+"""Модели API и домена сервиса заказов."""
 
 from __future__ import annotations
 

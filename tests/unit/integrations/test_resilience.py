@@ -1,4 +1,4 @@
-"""Retries inside a time budget and the circuit breaker, on a fake operation."""
+"""Повторы внутри бюджета времени и автомат защиты на подставной операции."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ class Clock:
 
 @dataclass
 class Harness:
-    """Resilience instances whose sleeps are recorded and whose time moves only when told to."""
+    """Экземпляры `Resilience`, у которых паузы записываются, а время идёт только по команде."""
 
     clock: Clock = field(default_factory=Clock)
     sleeps: list[float] = field(default_factory=list)
@@ -53,7 +53,8 @@ def transient() -> ToolError:
 
 
 def sensitive() -> ResiliencePolicy:
-    """One attempt and a breaker that opens on the first failure: every test stays short."""
+    """Одна попытка и автомат защиты, размыкающийся
+    при первой неудаче: каждый тест остаётся коротким."""
     return ResiliencePolicy(attempts=1, breaker=BreakerPolicy(failures_to_open=1))
 
 
@@ -120,7 +121,7 @@ async def test_retries_stop_when_the_budget_is_spent(harness: Harness) -> None:
     async def slow_failure() -> str:
         nonlocal calls
         calls += 1
-        harness.clock.now += 5.0  # the attempt itself used up the budget of four seconds
+        harness.clock.now += 5.0  # сама попытка съела бюджет в четыре секунды
         raise transient()
 
     with pytest.raises(ToolError):
@@ -140,7 +141,7 @@ async def test_breaker_opens_after_five_failures_and_refuses_without_a_request(
         calls += 1
         raise transient()
 
-    # One attempt per call, so one call is one failure for the breaker.
+    # Одна попытка на вызов, поэтому один вызов — одна неудача для автомата защиты.
     resilience = harness.resilience(policy=ResiliencePolicy(attempts=1))
     for _ in range(4):
         with pytest.raises(ToolError):
@@ -156,7 +157,7 @@ async def test_breaker_opens_after_five_failures_and_refuses_without_a_request(
 
     assert error.value.detail == "circuit is open"
     assert error.value.transient is True
-    # The sixth call never reached the operation.
+    # Шестой вызов так и не дошёл до операции.
     assert calls == 5
     assert resilience.state(GET_ORDER) == "open"
 
@@ -182,7 +183,8 @@ async def test_a_failed_probe_reopens_the_breaker(harness: Harness) -> None:
         await resilience.call(GET_ORDER, down)
     harness.clock.now += BreakerPolicy().open_seconds
 
-    # The first call after the open period is the probe; it fails and opens the breaker again.
+    # Первый вызов после разомкнутого периода — пробный:
+    # он терпит неудачу и снова размыкает автомат защиты.
     with pytest.raises(ToolError):
         await resilience.call(GET_ORDER, down)
     with pytest.raises(ToolError, match="circuit is open"):
@@ -266,7 +268,7 @@ async def test_every_call_is_reported_with_its_attempts(harness: Harness) -> Non
     await resilience.call(GET_ORDER, flaky)
     with pytest.raises(ToolError):
         await resilience.call(GET_ORDER, missing)
-    # The breaker opens on this transient failure and refuses the call that follows.
+    # Автомат защиты размыкается на этом временном сбое и отклоняет следующий вызов.
     with pytest.raises(ToolError):
         await resilience.call(GET_ORDER, down)
     with pytest.raises(ToolError):
@@ -276,7 +278,7 @@ async def test_every_call_is_reported_with_its_attempts(harness: Harness) -> Non
         (GET_ORDER, True, 2, None),
         (GET_ORDER, False, 1, "ORDER_NOT_FOUND"),
         (GET_ORDER, False, 3, "SERVICE_UNAVAILABLE"),
-        # Refused before any request.
+        # Отклонено до первого запроса.
         (GET_ORDER, False, 0, "SERVICE_UNAVAILABLE"),
     ]
     assert all(record.latency_ms >= 0 for record in records)

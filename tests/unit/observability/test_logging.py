@@ -1,4 +1,5 @@
-"""One shape of a log line for everything the process logs, with personal data masked."""
+"""Один формат строки лога для всего, что процесс
+пишет, с замаскированными персональными данными."""
 
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ def test_a_line_says_what_happened_and_to_which_turn(logged: LogLines) -> None:
     assert line["turn"] == 3
     assert line["node"] == "classify"
     assert line["latency_ms"] == 42
-    # A value is masked on its way out, wherever it came from.
+    # Значение маскируется на выходе, откуда бы оно ни пришло.
     assert line["note"] == "телефон [PHONE]"
     assert str(line["timestamp"]).endswith("Z")
 
@@ -71,8 +72,9 @@ def test_a_traceback_is_written_once_masked(logged: LogLines) -> None:
 
 
 def test_the_line_names_its_trace_and_keeps_the_identifier_whole(logged: LogLines) -> None:
-    """Two long runs of digits would read as a phone number: an identifier is never masked."""
-    # The id of a trace as a number: what a span context holds.
+    """Две длинные последовательности цифр читались бы как
+    номер телефона: идентификатор никогда не маскируется."""
+    # Идентификатор трейса в виде числа: это то, что хранит контекст спана.
     digits = "1234567890abcdef1234567890abcdef"
     context = SpanContext(
         trace_id=int(digits, 16), span_id=1, is_remote=False, trace_flags=TraceFlags(1)

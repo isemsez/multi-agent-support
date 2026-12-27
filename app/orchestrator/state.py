@@ -1,7 +1,7 @@
-"""State of a scenario: a typed dictionary with explicit keys; every section is a Pydantic model.
+"""Состояние сценария: типизированный словарь с явными ключами; каждый раздел — модель Pydantic.
 
-A plain `dict` schema has no channels: what a node returns would replace the whole state. The keys
-below are therefore declared one by one.
+У простой схемы `dict` нет каналов: то, что вернёт узел, заменило
+бы всё состояние. Поэтому ключи ниже объявлены по одному.
 """
 
 from __future__ import annotations
@@ -51,11 +51,11 @@ EscalationReason = Literal[
 ]
 MessageKind = Literal["answer", "question", "fallback", "escalation", "receipt"]
 ActionType = Literal["create_refund", "cancel_order"]
-#: What a turn that ended on a question waits for: an answer of the customer, or an operator.
+#: Чего ждёт ход, закончившийся вопросом: ответа клиента или оператора.
 Waiting = Literal["slot", "confirmation", "operator", "failure_choice"]
-#: How the knowledge answer is checked before the customer sees it.
+#: Как ответ из базы знаний проверяется до того, как клиент его увидит.
 QaMode = Literal["strict", "stream"]
-#: The retrieval mode of the closed book: no knowledge base, the model answers from itself.
+#: Режим поиска закрытой книги: базы знаний нет, модель отвечает из себя.
 CLOSED_BOOK = "none"
 Groundedness = Literal["supported", "partial", "unsupported"]
 
@@ -69,14 +69,14 @@ class Session(BaseModel):
 
 
 class Release(BaseModel):
-    """The variant a conversation was assigned to and the settings it fixes for the scenario."""
+    """Вариант, назначенный диалогу, и настройки, которые он фиксирует для сценария."""
 
     variant: str = "stable"
     prompts: dict[str, int] = Field(default_factory=dict)
     models: dict[str, str] = Field(default_factory=dict)
-    #: How the knowledge is looked for: by vectors and full text, by vectors only, or not at
-    #: all. `none` is the closed book — the model answers from itself, and nothing vouches for
-    #: it — which only an experiment runs a turn with.
+    #: Как ищутся знания: по векторам вместе с полнотекстовым поиском, только по
+    #: векторам или никак. `none` — закрытая книга: модель отвечает из себя, и
+    #: ничто за неё не ручается. Ход с таким режимом проводит только эксперимент.
     rag_mode: str = "hybrid"
     min_relevance: float = 0.55
     qa_mode: QaMode = "strict"
@@ -88,13 +88,15 @@ class Turn(BaseModel):
     text: str = ""
     redacted_text: str = ""
     at: datetime
-    #: Unclear requests in a row in this conversation; the second escalates.
+    #: Неясные запросы подряд в этом диалоге; второй вызывает эскалацию.
     unclear_streak: int = 0
-    #: Names of the injection rules the text matched; logged, never shown.
+    #: Названия правил промпт-инъекции, под которые попал
+    #: текст; пишутся в лог, никогда не показываются.
     injection: list[str] = Field(default_factory=list)
 
     def kept(self) -> Turn:
-        """The turn as it may be kept: what is stored of a message is what may be asked of again."""
+        """Ход в том виде, в каком его можно сохранить: из
+        сообщения хранится то, о чём можно спросить снова."""
         return self.model_copy(update={"text": self.redacted_text})
 
 
@@ -127,7 +129,7 @@ class Slots(BaseModel):
     order_id: str | None = None
     reason: str | None = None
     amount: float | None = None
-    #: The asked amount was cut down to the ceiling of the refund service.
+    #: Запрошенная сумма срезана до потолка сервиса возвратов.
     capped: bool = False
 
 
@@ -152,12 +154,12 @@ class Retrieval(BaseModel):
     relevance: float = 0.0
     min_relevance: float = 0.55
     chunks: list[RetrievedChunk] = Field(default_factory=list)
-    #: The embedding service failed; there is nothing to answer from.
+    #: Сервис эмбеддингов не сработал; нет, из чего писать ответ.
     failed: bool = False
 
     @property
     def below_threshold(self) -> bool:
-        """Nothing can be found wanting that was never looked for: the closed book passes."""
+        """Нельзя найти провал там, где ничего не искали: закрытая книга проходит."""
         if self.failed:
             return True
         return self.mode != CLOSED_BOOK and self.relevance < self.min_relevance
@@ -202,23 +204,23 @@ class PendingAction(BaseModel):
     currency: str | None = None
     fingerprint: str
     idempotency_key: str
-    #: What the customer is asked to confirm, in words.
+    #: Что клиенту предлагается подтвердить, словами.
     summary: str = ""
-    #: Why the amount is lower than asked, when the service capped it.
+    #: Почему сумма меньше запрошенной, если сервис её ограничил.
     note: str | None = None
 
 
-#: `escalate` is what the rules send when the customer asks for a human at a confirmation.
+#: `escalate` — то, что правила отправляют, когда клиент просит человека при подтверждении.
 ConfirmationDecision = Literal["confirm", "decline", "modify", "unclear", "escalate"]
 DecisionSource = Literal["rules", "llm", "operator"]
 
 
 class Confirmation(BaseModel):
     decision: ConfirmationDecision | None = None
-    #: Fingerprint of the action as the customer saw it when confirming.
+    #: Отпечаток действия в том виде, в каком его видел клиент при подтверждении.
     fingerprint: str | None = None
     source: DecisionSource = "rules"
-    #: Times the customer was asked again because the answer was unclear.
+    #: Сколько раз клиента спрашивали снова из-за неясного ответа.
     rounds: int = 0
 
 
@@ -228,7 +230,7 @@ class Approval(BaseModel):
     expires_at: datetime | None = None
     note: str | None = None
     by: str | None = None
-    #: Messages the customer sent while the operator is deciding.
+    #: Сообщения, которые клиент присылает, пока оператор решает.
     comments: int = 0
 
 
@@ -244,7 +246,7 @@ class Failure(BaseModel):
     tool: str
     error_code: str
     detail: str = ""
-    #: Retry rounds the customer asked for after the failure; two at most.
+    #: Повторы, которые клиент запросил после сбоя; не больше двух.
     rounds: int = 0
 
 
@@ -263,10 +265,10 @@ class TurnResult(BaseModel):
 
 
 class Read(BaseModel):
-    """A read-only call of a service during a turn, and what it answered.
+    """Вызов сервиса только для чтения во время хода и его ответ.
 
-    A replay of the turn is answered from it, so that it sees the services as the live turn
-    saw them.
+    Из него берутся ответы при повторном прогоне хода,
+    чтобы он видел сервисы так же, как их видел живой ход.
     """
 
     tool: str
@@ -276,23 +278,23 @@ class Read(BaseModel):
 
 
 class TurnInput(BaseModel):
-    """What went into the graph for a customer turn: enough to run the turn again."""
+    """Что вошло в граф для хода клиента: достаточно, чтобы провести ход снова."""
 
-    #: `new` opens a scenario, `slot` goes on in one that asked for a slot, `answer` answers
-    #: a question the scenario is paused on.
+    #: `new` открывает сценарий, `slot` продолжает тот, что спросил
+    #: слот, `answer` отвечает на вопрос, на котором стоит сценарий.
     kind: Literal["new", "slot", "answer"]
     session: Session
     turn: Turn
-    #: The dialogue before a turn that opens a scenario.
+    #: Диалог перед ходом, который открывает сценарий.
     history: list[HistoryMessage] = Field(default_factory=list)
-    #: What the paused node hears, for a turn that answers a question.
+    #: Что слышит приостановленный узел, — для хода, который отвечает на вопрос.
     reply: dict[str, Any] = Field(default_factory=dict)
-    #: What the services answered the reads of the turn.
+    #: Что сервисы ответили на чтения хода.
     reads: list[Read] = Field(default_factory=list)
 
 
 class TurnFigures(BaseModel):
-    """What a turn came to, in names and figures: not a word of what was said."""
+    """Чем закончился ход, в именах и цифрах: ни слова о том, что было сказано."""
 
     outcome: Outcome
     intent: Intent | None = None
@@ -305,7 +307,7 @@ class TurnFigures(BaseModel):
 
 
 class TurnDone(BaseModel):
-    """A customer turn that ran to its end: what went in, what came out, and on what release."""
+    """Ход клиента, дошедший до конца: что вошло, что вышло и на каком релизе."""
 
     input: TurnInput
     release: Release
@@ -317,7 +319,7 @@ class ConversationState(TypedDict, total=False):
     release: Release
     graph_version: int
     turn: Turn
-    #: Appended, never rewritten: a node returns only the messages it adds.
+    #: Дописываются, но не переписываются: узел возвращает только те сообщения, которые добавляет.
     messages: Annotated[list[HistoryMessage], operator.add]
     router: RouterResult
     scenario: Scenario
@@ -337,7 +339,7 @@ class ConversationState(TypedDict, total=False):
     schema_version: int
 
 
-#: Sections that belong to the scenario; the other sections start over with every turn.
+#: Разделы, принадлежащие сценарию; остальные начинаются заново с каждым ходом.
 SCENARIO_SECTIONS = frozenset(
     {
         "messages",
@@ -356,7 +358,7 @@ SCENARIO_SECTIONS = frozenset(
 def new_state(
     session: Session, release: Release, turn: Turn, history: list[HistoryMessage]
 ) -> ConversationState:
-    """Everything a new scenario starts from; nothing is left to a node's `get`."""
+    """Всё, с чего начинается новый сценарий; ничто не полагается на `get` узла."""
     return ConversationState(
         session=session,
         release=release,
@@ -383,7 +385,7 @@ def new_state(
 
 
 def continued_state(session: Session, release: Release, turn: Turn) -> ConversationState:
-    """The next turn of a scenario that stopped to ask for a slot: its own sections stay."""
+    """Следующий ход сценария, остановившегося спросить слот: его собственные разделы остаются."""
     fresh: dict[str, Any] = dict(new_state(session, release, turn, []))
     return cast(
         ConversationState,

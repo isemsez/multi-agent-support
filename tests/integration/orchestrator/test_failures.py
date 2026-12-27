@@ -1,4 +1,4 @@
-"""When a service fails: what the customer is told, who decides what happens, what is recorded."""
+"""Когда сервис ломается: что говорят клиенту, кто решает, что делать дальше, что записывается."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ DOWN = (
 
 
 class DownEmbedder:
-    """The embedding service is away."""
+    """Сервис эмбеддингов недоступен."""
 
     async def embed(self, texts: Sequence[str]) -> list[list[float]]:
         raise EmbeddingError("embeddings are down")
@@ -84,8 +84,8 @@ async def test_the_customer_can_close_a_failed_request(harness: Harness) -> None
 async def test_the_ways_a_failure_offers_are_understood_as_they_were_offered(
     harness: Harness,
 ) -> None:
-    """The question says «закрыть запрос» and «передать обращение оператору»: written just so,
-    without the openings the rules knew, each is still read for what it is."""
+    """В вопросе — «закрыть запрос» и «передать обращение оператору». Если написать ровно
+    так — не теми вариантами, которые правила знают, — оба всё равно распознаются верно."""
     routes(harness.llm, "order_status")
     orders_down(harness)
     await harness.send("Где заказ ORD-1001?")
@@ -95,7 +95,7 @@ async def test_the_ways_a_failure_offers_are_understood_as_they_were_offered(
     assert ticket_of(events)["reason"] == "TOOL_FAILURE"
     assert done_of(events)["outcome"] == "escalated"
 
-    # And a new dialogue, where the customer closes the request in the words of the question.
+    # И новый диалог, где клиент закрывает запрос словами из вопроса.
     conversation = await harness.store.create_conversation(user_id=ANYA)
     harness.conversation = conversation
     await harness.send("Где заказ ORD-1001?")
@@ -126,7 +126,7 @@ async def test_after_two_retries_the_failed_read_is_handed_over(harness: Harness
         assert question_of(await harness.send("Повторить")) is not None
     events = await harness.send("Повторить")
 
-    # The third request to repeat is not passed to the service: the limit has been reached.
+    # Третья просьба повторить не доходит до сервиса: лимит исчерпан.
     assert ticket_of(events)["reason"] == "TOOL_FAILURE"
     assert tools_of(events) == []
     assert await harness.outcomes() == [
@@ -155,7 +155,7 @@ async def test_a_search_that_fails_can_be_repeated(harness: Harness) -> None:
     events = await harness.send("Повторить")
 
     assert message_of(events) == "Картой, через СБП или частями [1]."
-    # The search is repeated; the request is not classified and routed a second time.
+    # Поиск повторяется; запрос второй раз не классифицируется и не маршрутизируется.
     assert "retrieval" in steps_of(events)
     assert "route" not in steps_of(events)
 
@@ -174,7 +174,7 @@ async def test_a_write_that_fails_twice_is_handed_over_with_an_unknown_outcome(
         f"{texts.outcome_unknown()} Номер обращения: {ticket['ticket_id']}."
     )
     assert done_of(events)["outcome"] == "escalated"
-    # The second call carries the same idempotency key: safe to repeat, honest about the doubt.
+    # Второй вызов несёт тот же ключ идемпотентности: повтор безопасен, сомнение не скрыто.
     assert tools_of(events) == ["create_refund", "create_refund"]
     assert await harness.trail() == ["action_outcome_unknown"]
     assert await harness.refund_allowed() is True
@@ -184,7 +184,7 @@ async def test_a_refund_refused_at_the_last_moment_is_explained(
     refund_waiting_for_confirmation: Harness,
 ) -> None:
     harness = refund_waiting_for_confirmation
-    # Another channel refunds the order after the customer has seen the confirmation.
+    # Другой канал делает возврат по заказу после того, как клиент увидел подтверждение.
     await harness.tools.create_refund(
         "ORD-1001", customer_id=ANYA, amount=7990.0, reason="фото брака", idempotency_key="other-1"
     )
@@ -215,7 +215,7 @@ async def test_a_crash_inside_the_graph_ends_the_turn_with_an_honest_message(
     assert (await harness.saved()).current_scenario_id is None
     assert (await harness.history())[-1] == ("assistant", texts.TURN_FAILED, "fallback")
 
-    # The dialogue itself is not broken.
+    # Сам диалог не сломан.
     events = await harness.send("Где заказ ORD-1001?")
 
     assert "Заказ ORD-1001 доставлен" in message_of(events)
@@ -233,7 +233,7 @@ async def test_consent_given_to_another_action_never_executes(
     config = {
         "configurable": {"thread_id": Orchestrator.thread_id(str(conversation.id), scenario_id)}
     }
-    # The action changes behind the confirmation: the amount is no longer the one the customer saw.
+    # Действие меняется после подтверждения: сумма уже не та, которую видел клиент.
     snapshot = await harness.orchestrator.graph.aget_state(config)
     shown = snapshot.values["pending_action"]
     assert isinstance(shown, PendingAction)
@@ -244,7 +244,7 @@ async def test_consent_given_to_another_action_never_executes(
 
     events = await harness.decide(question["approval_id"], "approved")
 
-    # The operator said yes, the customer said yes, and still nothing ran: not to that action.
+    # Оператор сказал «да», и клиент сказал «да», но ничего не выполнилось: действие уже другое.
     assert ticket_of(events)["reason"] == "GUARDRAIL"
     assert tools_of(events) == []
     assert await harness.refund_allowed() is True

@@ -1,11 +1,12 @@
-"""Starts everything one talks to in development: the mock services, the app, the shadow worker.
+"""Запускает всё, с чем разговаривают в разработке: mock-сервисы, приложение, воркер тени.
 
     uv run python scripts/dev.py               # until Ctrl+C
     uv run python scripts/dev.py --no-shadow   # without the worker that replays live turns
 
-Postgres and Redis are expected to be up (`make infra`); the schema of the database is brought
-to head here. Every service runs in a process of its own and writes to this terminal as it would
-alone — the admin token included, which the app prints when none is set and never logs.
+Postgres и Redis должны быть подняты (`make infra`); здесь схема базы доводится
+    до последней миграции. Каждый сервис работает в собственном процессе и
+    пишет в этот терминал, как писал бы в одиночку. Вывод включает токен admin:
+    приложение печатает его, когда он не задан, и никогда не пишет в лог.
 """
 
 from __future__ import annotations
@@ -39,11 +40,11 @@ STOP_SECONDS = 10
 
 @dataclass
 class Service:
-    """One service running in a process of its own."""
+    """Один сервис в собственном процессе."""
 
     name: str
     process: subprocess.Popen[bytes]
-    #: Where it answers `/healthz` once it is up.
+    #: Где он отвечает на `/healthz`, когда поднимется.
     port: int
 
     @property
@@ -82,7 +83,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 async def ready(settings: Settings) -> bool:
-    """Is what the services need there? The schema is brought to head on the way."""
+    """Есть ли на месте то, что нужно сервисам? Заодно схема доводится до последней миграции."""
     try:
         await bootstrap.prepare(settings.database_url)
     except (DBAPIError, OSError) as error:
@@ -106,13 +107,14 @@ async def ready(settings: Settings) -> bool:
     finally:
         await db.dispose()
     if not documents:
-        # The app starts all the same: the keyword rules need no index. The answers do.
+        # Приложение всё равно запустится: правилам по
+        # ключевым словам индекс не нужен. А ответам нужен.
         print("The knowledge base is not indexed yet: `make ingest` (it needs Ollama).")
     return True
 
 
 def commands(settings: Settings, *, shadow: bool) -> list[tuple[str, list[str], int]]:
-    """What to run, in the order it is started: the services first, then what calls them."""
+    """Что запускать и в каком порядке: сначала сервисы, затем то, что их вызывает."""
     mocks = [
         (
             name,
@@ -127,8 +129,8 @@ def commands(settings: Settings, *, shadow: bool) -> list[tuple[str, list[str], 
 
 
 def _start(name: str, command: list[str], port: int) -> Service:
-    """In a group of its own: Ctrl+C reaches this script and nothing else, and every service
-    is stopped from here, one by one."""
+    """В собственной группе процессов: Ctrl+C достаётся этому скрипту
+    и никому больше, а каждый сервис останавливается отсюда, по одному."""
     return Service(
         name,
         subprocess.Popen(
@@ -141,7 +143,7 @@ def _start(name: str, command: list[str], port: int) -> Service:
 
 
 def _wait(started: Sequence[Service]) -> bool:
-    """Until every service answers `/healthz`; say which one did not."""
+    """Пока каждый сервис не ответит на `/healthz`; сказать, какой не ответил."""
     deadline = time.monotonic() + READY_SECONDS
     with httpx2.Client(timeout=2.0) as client:
         while time.monotonic() < deadline:
@@ -168,7 +170,7 @@ def _alive(client: httpx2.Client, url: str) -> bool:
 
 
 def _where(settings: Settings, started: Sequence[Service]) -> None:
-    """Where everything is, once it is up."""
+    """Где что находится, когда всё поднялось."""
     print()
     for service in started:
         print(f"  {service.name:<8} {service.url}")
@@ -179,11 +181,11 @@ def _where(settings: Settings, started: Sequence[Service]) -> None:
 
 
 def _stop(service: Service) -> None:
-    """Let the service shut down as it would on its own; make it, if it will not."""
+    """Дать сервису выключиться, как он выключился бы сам; заставить, если не станет."""
     if service.process.poll() is not None:
         return
     if os.name == "nt":
-        # Ctrl+Break to a group of its own: Python reads it as KeyboardInterrupt.
+        # Ctrl+Break идёт его собственной группе: Python читает его как KeyboardInterrupt.
         service.process.send_signal(signal.CTRL_BREAK_EVENT)
     else:
         service.process.terminate()

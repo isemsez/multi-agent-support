@@ -1,1 +1,1 @@
-"""Persistence: database engine, ORM models, Redis."""
+"""Хранение данных: движок базы данных, ORM-модели, Redis."""

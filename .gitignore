@@ -1,4 +1,4 @@
-# Environment and secrets
+# Окружение и секреты
 .env
 .env.demo
 *.env.local
@@ -15,18 +15,18 @@ __pycache__/
 build/
 dist/
 
-# The IDE of the one who writes the code is not part of the project
+# IDE того, кто пишет код, в проект не входит
 .idea/
 .vscode/
 
-# Eval outputs: run results, response cache, manual review sample
+# Выходные данные eval: результаты прогонов, кэш ответов, выборка для ручной проверки
 evals/out/*
 !evals/out/.gitkeep
 
-# Runtime state of the mock services (re-created from data/seed)
+# Состояние mock-сервисов во время работы (создаётся заново из data/seed)
 data/mock/
 
-# Local data
+# Локальные данные
 *.log
 .DS_Store
 Thumbs.db

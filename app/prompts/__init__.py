@@ -1,4 +1,5 @@
-"""Prompt files and the registry rendering them; every prompt is versioned in its front matter."""
+"""Файлы промптов и реестр, который их рендерит;
+каждый промпт версионирован в своём front matter."""
 
 from app.prompts.registry import PROMPTS_DIR, PromptError, PromptRegistry, RenderedPrompt
 

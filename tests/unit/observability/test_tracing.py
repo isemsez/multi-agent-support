@@ -1,4 +1,5 @@
-"""One trace per turn: a span for each node, each model call, each tool call; nothing personal."""
+"""Один трейс на ход: спан для каждого узла, каждого
+вызова модели, каждого вызова инструмента; ничего личного."""
 
 from __future__ import annotations
 
@@ -45,7 +46,8 @@ async def test_a_turn_is_one_trace_with_a_span_for_each_node_model_call_and_tool
     finally:
         await recorder.stop()
 
-    # Spans come as they end, each leaf before the one it ran in; the turn itself is last.
+    # Спаны приходят по мере завершения; каждый лист — раньше
+    # спана, в котором он работал, а сам ход — последним.
     assert recorder.paths() == [
         "turn>node.intake",
         "turn>node.classify>llm.router",
@@ -75,7 +77,7 @@ async def test_a_turn_is_one_trace_with_a_span_for_each_node_model_call_and_tool
     assert tool.attributes[KIND] == Kinds.TOOL.value
     assert tool.attributes["tool.name"] == "get_order"
 
-    # The counters moved with the spans.
+    # Счётчики двигаются вместе со спанами.
     assert 'support_llm_tokens_total{direction="prompt",model="deepseek-flash"} 120.0' in (
         generate_latest(obs.metrics.registry).decode()
     )
@@ -139,7 +141,7 @@ async def test_a_node_pausing_for_an_answer_is_not_a_failure() -> None:
     recorder = Recorder.start()
     try:
         with pytest.raises(GraphInterrupt), recorder.obs.node("request_confirmation"):
-            # What `interrupt` raises when a node asks the customer something.
+            # Что возбуждает `interrupt`, когда узел спрашивает клиента о чём-то.
             raise GraphInterrupt(Interrupt(value={"kind": "confirmation"}))
     finally:
         await recorder.stop()
@@ -188,7 +190,7 @@ async def test_tracing_off_records_nothing_and_asks_for_nothing() -> None:
 
 
 async def test_tracing_follows_the_switch_in_the_settings() -> None:
-    # A port nothing listens on: no span is made, so nothing is ever sent there.
+    # Порт, на котором никто не слушает: спан не создаётся, поэтому туда никогда ничего не уходит.
     tracing = Tracing(
         Settings(_env_file=None, tracing_enabled=True, otlp_endpoint="http://127.0.0.1:1/v1/traces")
     )

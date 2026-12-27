@@ -1,6 +1,7 @@
-"""Release flags: rows in Postgres, read through a short cache, changed at once and journaled.
+"""Флаги релиза: строки в Postgres, чтение через короткий
+кэш, изменения вступают в силу сразу и записываются в журнал.
 
-Three flags, each a JSON document under its key:
+Три флага, каждый — JSON-документ под своим ключом:
 
   candidate   the variant being rolled out and its share of the traffic, in percent
   shadow      whether live turns are replayed on a variant behind the scenes
@@ -28,8 +29,8 @@ PROMPTS = "prompts"
 class Candidate(BaseModel):
     variant: str = Field(default="candidate", min_length=1, max_length=64)
     traffic_pct: int = Field(default=0, ge=0, le=100)
-    #: When the share was last raised, or raised for another variant. The canary counts the
-    #: turns of the candidate from then, not those of an earlier attempt.
+    #: Когда долю в последний раз подняли — на этом или на другом варианте.
+    #: Canary считает ходы кандидата с этого момента, а не с прежней попытки.
     raised_at: datetime | None = None
 
 
@@ -39,13 +40,14 @@ class Shadow(BaseModel):
 
 
 class PromptVersions(RootModel[dict[str, int | None]]):
-    """Prompt id and the version it runs at; `None` unpins it, and it runs at its latest."""
+    """Идентификатор промпта и версия, на которой он работает;
+    `None` снимает закрепление, и тогда он работает на последней."""
 
     root: dict[str, int | None] = Field(default_factory=dict)
 
 
-#: Every flag, and the model of its value. What the model holds by default is what the flag
-#: holds before anybody sets it.
+#: Каждый флаг и модель его значения. Значение модели по
+#: умолчанию — то, что флаг держит, пока никто его не установил.
 SCHEMAS: dict[str, type[BaseModel]] = {
     CANDIDATE: Candidate,
     SHADOW: Shadow,
@@ -54,12 +56,12 @@ SCHEMAS: dict[str, type[BaseModel]] = {
 
 
 class FlagError(ValueError):
-    """There is no such flag, or the value is not one it can hold."""
+    """Такого флага нет, либо значение не из тех, что он может держать."""
 
 
 @dataclass(frozen=True, slots=True)
 class Flags:
-    """Every flag at once."""
+    """Все флаги разом."""
 
     candidate: Candidate
     shadow: Shadow
@@ -67,11 +69,11 @@ class Flags:
 
     @property
     def candidate_live(self) -> bool:
-        """In service: new dialogues get the candidate, and those on it stay on it."""
+        """В работе: новые диалоги получают кандидата, а те, кто на нём, остаются на нём."""
         return self.candidate.traffic_pct > 0 and self.candidate.variant != "stable"
 
     def changed(self, key: str, value: Mapping[str, Any]) -> Flags:
-        """These flags as they would be after `key` was set to `value`."""
+        """Эти флаги такими, какими они будут после установки `key` в `value`."""
         if key == CANDIDATE:
             return self.__class__(Candidate.model_validate(value), self.shadow, self.prompts)
         if key == SHADOW:
@@ -80,8 +82,8 @@ class Flags:
 
 
 class ReleaseFlags:
-    """Reads go through a cache of a few seconds; a change drops the cached value, so it holds
-    at once for every process that reads the same Redis."""
+    """Чтения идут через кэш на несколько секунд. Изменение сбрасывает кэш, поэтому
+    новое значение сразу действует во всех процессах, читающих тот же Redis."""
 
     def __init__(
         self,
@@ -95,7 +97,7 @@ class ReleaseFlags:
         self._now = now
 
     async def get(self, key: str) -> dict[str, Any]:
-        """The flag with everything it holds by default filled in."""
+        """Флаг, у которого заполнено всё, что он держит по умолчанию."""
         if key not in SCHEMAS:
             raise FlagError(f"no flag {key!r}; there are: {', '.join(SCHEMAS)}")
         cached = await self._cache.get(key) if self._cache is not None else None
@@ -115,11 +117,12 @@ class ReleaseFlags:
         )
 
     def clean(self, key: str, value: Mapping[str, Any], *, current: Flags) -> dict[str, Any]:
-        """The flag as it will be stored: what was sent, over what the flag holds now.
+        """Флаг в том виде, в каком он будет сохранён:
+        присланное поверх того, что флаг держит сейчас.
 
-        A field not sent keeps its value, so a new variant can be named without its share
-        falling back to zero. For the candidate, the moment of raising follows from the shares
-        before and after; for the prompts, `null` unpins a version.
+        Поле, которого не было в запросе, сохраняет своё значение, поэтому новый
+        вариант можно назвать, не сбросив его долю в ноль. Для кандидата момент подъёма
+        выводится из долей до и после; для промптов `null` снимает закрепление версии.
         """
         model = SCHEMAS.get(key)
         if model is None:
@@ -144,14 +147,14 @@ class ReleaseFlags:
         kind: str = "flag_set",
         event: Mapping[str, Any] | None = None,
     ) -> None:
-        """Store the flag, write its line in the journal and drop the cached value."""
+        """Сохранить флаг, записать его строку в журнал и сбросить кэшированное значение."""
         await Store(self._db).set_flag(key, dict(value), by=by, kind=kind, event=dict(event or {}))
         if self._cache is not None:
             await self._cache.invalidate(key)
 
 
 def _held(current: Flags, key: str) -> dict[str, Any]:
-    """What the flag holds now."""
+    """Что флаг держит сейчас."""
     if key == CANDIDATE:
         return current.candidate.model_dump(mode="json")
     if key == SHADOW:
@@ -160,7 +163,7 @@ def _held(current: Flags, key: str) -> dict[str, Any]:
 
 
 def _raised_at(before: Candidate, after: Mapping[str, Any], now: datetime) -> str | None:
-    """A share raised from zero, or raised for another variant, starts being counted now."""
+    """Доля, поднятая с нуля или переведённая на другой вариант, начинает отсчёт с этого момента."""
     if after["traffic_pct"] == 0:
         return None
     if before.traffic_pct == 0 or before.variant != after["variant"]:

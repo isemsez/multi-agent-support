@@ -1,4 +1,4 @@
-"""Order storage: a JSON file, re-seeded on reset."""
+"""Хранилище заказов: JSON-файл, при сбросе восстанавливается из семени."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ class OrderBook:
 
     @classmethod
     def open(cls, store: JsonStateStore, seed_path: Path, clock: Clock) -> OrderBook:
-        """Load the saved state, or the seed when there is none yet."""
+        """Загрузить сохранённое состояние, а если его ещё нет — семя."""
         data = store.load()
         if data is not None:
             orders = {row["id"]: Order.model_validate(row) for row in data["orders"]}
@@ -45,7 +45,7 @@ class OrderBook:
         if not customer_id:
             raise ServiceError(400, "CUSTOMER_ID_REQUIRED", "X-Customer-Id header is required")
         order = self._orders.get(order_id)
-        # A foreign order is reported exactly like a missing one.
+        # Чужой заказ сообщается точно так же, как отсутствующий.
         if order is None or order.customer_id != customer_id:
             raise ServiceError(404, "ORDER_NOT_FOUND", "Order not found")
         return order

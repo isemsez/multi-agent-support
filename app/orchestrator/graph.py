@@ -1,8 +1,8 @@
-"""The graph of one scenario: which nodes exist and how they connect.
+"""Граф одного сценария: какие узлы существуют и как они соединены.
 
-A node either returns its updates and the edges below choose the next node, or returns a
-`Command` naming it and has no edges of its own. Edges and `Command` together would send one
-turn down two roads in the same step.
+Узел либо возвращает свои изменения, и рёбра ниже выбирают следующий узел,
+либо возвращает `Command` с его именем и не имеет собственных рёбер. Если бы
+у узла были и рёбра, и `Command`, один ход на одном шаге ушёл бы двумя путями.
 """
 
 from __future__ import annotations
@@ -56,12 +56,12 @@ def after_confirmation(state: State) -> str:
     if ready(state):
         return "finish"
     if scenario.status == "slot_filling":
-        return "fill_slots"  # the customer changed the request
+        return "fill_slots"  # клиент изменил запрос
     if confirmation.decision == "escalate":
         return "escalate"
     if confirmation.decision is None:
-        return "ask_again"  # the answer could not be read
-    # The operator's approval is a conditional step: only a variant that demands it waits for it.
+        return "ask_again"  # ответ не удалось разобрать
+    # Одобрение оператора — условный шаг: его ждёт только вариант, которому оно нужно.
     return "prepare_approval" if state["release"].human_approval_required else "execute_action"
 
 
@@ -78,7 +78,7 @@ def after_relevance(state: State) -> str:
 
 
 def after_answer(state: State) -> str:
-    # An answer that could not be written goes to a person; anything else is checked first.
+    # Ответ, который не удалось написать, уходит человеку; всё остальное сначала проверяется.
     return "escalate" if state["escalation"].reason == "TOOL_FAILURE" else "qa_gate"
 
 
@@ -86,7 +86,8 @@ def after_qa(state: State) -> str:
     qa = state["qa"]
     if qa.passed:
         return "finish"
-    # A failed check either regenerated the answer (checked once more) or went to escalation.
+    # Если проверка провалилась, ответ генерируется заново
+    # (и снова проверяется) либо ход уходит в эскалацию.
     return "qa_gate" if qa.regenerated else "escalate"
 
 
@@ -129,7 +130,7 @@ def build_graph(runtime: Runtime, checkpointer: Any) -> CompiledStateGraph:
 
     builder.add_edge(START, "intake")
     builder.add_conditional_edges("intake", after_intake, ["finish", "classify", "prefetch"])
-    # Classification and the first retrieval depend only on the text: they run in parallel.
+    # Классификация и первый поиск зависят только от текста: они выполняются параллельно.
     builder.add_edge("classify", "orient")
     builder.add_edge("prefetch", "orient")
     builder.add_conditional_edges(
@@ -145,19 +146,21 @@ def build_graph(runtime: Runtime, checkpointer: Any) -> CompiledStateGraph:
         "check_eligibility", after_eligibility, ["finish", "handle_tool_failure", "prepare_action"]
     )
     builder.add_edge("prepare_action", "request_confirmation")
-    # request_confirmation and ask_again end at read_confirmation by `Command`.
+    # Узлы request_confirmation и ask_again заканчивают ход
+    # в read_confirmation; переход туда задаёт `Command`.
     builder.add_conditional_edges(
         "read_confirmation",
         after_confirmation,
         ["finish", "fill_slots", "escalate", "ask_again", "prepare_approval", "execute_action"],
     )
     builder.add_edge("prepare_approval", "human_approval")
-    # human_approval, approval_comment and approval_escalated go on by `Command`.
+    # Дальше из этих трёх узлов — human_approval, approval_comment и
+    # approval_escalated — после одобрения ход идёт через `Command`.
     builder.add_conditional_edges(
         "approval_decided", after_approval_decided, ["finish", "execute_action"]
     )
     builder.add_edge("approval_withdrawn", "finish")
-    # execute_action goes to qa_gate or escalate by `Command`.
+    # Куда идти дальше, execute_action выбирает через `Command`: qa_gate или эскалация (escalate).
     builder.add_edge("refetch", "relevance_gate")
     builder.add_conditional_edges(
         "relevance_gate", after_relevance, ["handle_tool_failure", "escalate", "compose_answer"]
@@ -165,7 +168,7 @@ def build_graph(runtime: Runtime, checkpointer: Any) -> CompiledStateGraph:
     builder.add_conditional_edges("compose_answer", after_answer, ["qa_gate", "escalate"])
     builder.add_conditional_edges("qa_gate", after_qa, ["finish", "qa_gate", "escalate"])
     builder.add_conditional_edges("clarify", after_clarify, ["escalate", "finish"])
-    # handle_tool_failure repeats the failed call or escalates by `Command`.
+    # handle_tool_failure повторяет неудавшийся вызов или эскалирует через `Command`.
     builder.add_edge("escalate", "finish")
     builder.add_edge("finish", END)
     return builder.compile(checkpointer=checkpointer)

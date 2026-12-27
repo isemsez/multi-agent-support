@@ -1,4 +1,4 @@
-"""Prometheus reads what the application counted; every request leaves one line of its own."""
+"""Prometheus читает то, что насчитало приложение; каждый запрос оставляет одну свою строку."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ async def test_metrics_shows_the_counters_of_the_application(api: Api) -> None:
         'support_turns_total{intent="order_status",outcome="answered",variant="stable"} 1.0' in body
     )
     assert 'support_tool_calls_total{error_code="none",status="ok",tool="get_order"} 1.0' in body
-    # The registry of the application only: nothing that a library put into the default one.
+    # Только реестр приложения: ничего из того, что библиотека положила в стандартный.
     assert "python_info" not in body
     assert body.count("# TYPE support_turns_total") == 1
 
@@ -50,18 +50,19 @@ async def test_every_request_leaves_one_line_naming_its_route(api: Api, logged: 
     lines = logged.read()
     requests = [line for line in lines if line["event"] == "http.request"]
 
-    # The route, not the URL: the id of a conversation is not what the line is about.
+    # Маршрут, а не URL: строка не про идентификатор диалога.
     assert [(line["method"], line["path"], line["status"]) for line in requests] == [
         ("POST", "/api/conversations", 201),
         ("POST", MESSAGES_PATH, 200),
     ]
     assert all(line["duration_ms"] >= 0 for line in requests)
-    # The probes are not logged: asked every few seconds, they would be all there is to read.
+    # Проверки не пишутся в лог: их дёргают каждые несколько
+    # секунд, и в логе не осталось бы ничего другого.
     assert not any("readyz" in str(line.get("path")) for line in lines)
-    # The line of the turn and the line of its request say which request they belong to.
+    # Строка хода и строка его запроса указывают, к какому запросу относятся.
     turn = next(line for line in lines if line["event"] == "turn.finished")
     assert turn["request_id"] == requests[-1]["request_id"]
-    # And nothing that the customer said is in any line.
+    # И ничего из сказанного клиентом нет ни в одной строке.
     assert "СЕКРЕТНОЕСЛОВО" not in json.dumps(lines, ensure_ascii=False, default=str)
 
 
@@ -72,7 +73,7 @@ async def test_the_console_is_told_where_to_look(api: Api) -> None:
     links = response.json()
     assert links["grafana"].endswith("/d/support-bot-overview/")
     assert links["prometheus"].startswith("http://")
-    # Nothing exports traces in the settings of the test: a link to an empty page would lie.
+    # В настройках теста никто не экспортирует трейсы: ссылка на пустую страницу обманывала бы.
     assert links["phoenix"] is None
 
     api.context.settings.tracing_enabled = True

@@ -1,4 +1,4 @@
-"""What a turn emits to the API layer, and the question an interrupt leaves the customer with."""
+"""Что ход отправляет в слой API, и вопрос, с которым interrupt оставляет клиента."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ EventType = Literal[
 
 @dataclass(frozen=True, slots=True)
 class Event:
-    """One thing that happened in a turn; the API layer sends each as an SSE event."""
+    """Одно событие внутри хода; слой API отправляет каждое как событие SSE."""
 
     type: EventType
     data: dict[str, Any] = field(default_factory=dict)
@@ -33,12 +33,12 @@ class Option(BaseModel):
 
 
 class Question(BaseModel):
-    """The payload of an interrupt: what the bot asks and what the customer may answer."""
+    """Полезная нагрузка interrupt: о чём спрашивает бот и что может ответить клиент."""
 
     kind: Literal["confirmation", "failure_choice", "human_approval"]
     text: str
     options: list[Option] = Field(default_factory=list)
-    #: The action the confirmation is about.
+    #: Действие, которое подтверждается.
     action: dict[str, Any] | None = None
     approval_id: str | None = None
 

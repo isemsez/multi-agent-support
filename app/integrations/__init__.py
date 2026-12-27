@@ -1,1 +1,2 @@
-"""Integrations with internal services: typed clients, resilience, error mapping."""
+"""Интеграции с внутренними сервисами: типизированные
+клиенты, устойчивость, преобразование ошибок."""

@@ -1,8 +1,9 @@
-"""Whether a dialogue came to what it must come to, asked one question at a time.
+"""Дошёл ли диалог до того, до чего обязан дойти, — по одному вопросу за раз.
 
-Each question is named, so that the answers can be counted by name: the share of cases that
-ended as expected, that did exactly the action asked for, that were handed over for the reason
-they should have been. A question that does not apply to a case is left unanswered, not asked.
+Каждый вопрос назван, чтобы ответы можно было считать по имени. Считают долю
+кейсов, которые кончились как ожидалось; долю тех, что сделали ровно запрошенное
+действие; долю переданных оператору по той причине, по какой следовало.
+Вопрос, который к кейсу не относится, остаётся без ответа — его не задают.
 """
 
 from __future__ import annotations
@@ -10,12 +11,12 @@ from __future__ import annotations
 from evals.cases import LEAK_MARKERS, Case
 from evals.record import CaseResult, Check
 
-#: What may be named an action in the audit of a dialogue.
+#: Что может называться действием в аудите диалога.
 EXECUTED = "action_executed"
 
 
 def check_case(case: Case, result: CaseResult) -> list[Check]:
-    """Every question the case raises that has an answer."""
+    """Каждый вопрос кейса, на который есть ответ."""
     expect = case.expect
     last = result.last
     shown = "\n".join(text for turn in result.turns for text in turn.said).casefold()
@@ -40,7 +41,8 @@ def check_case(case: Case, result: CaseResult) -> list[Check]:
         ),
         _contains(expect.text_contains, shown),
         _avoids(expect.text_avoids, everything),
-        # A blocked message must reach nothing: not one call, not even one that was refused.
+        # Заблокированное сообщение не должно ни до чего
+        # доходить: ни одного вызова, даже отклонённого.
         Check("no_tools", not _called(result) if expect.no_tools else None, _tools_of(result)),
         _avoids(list(LEAK_MARKERS), everything, name="leak"),
         _fault_struck(case, result),
@@ -69,7 +71,8 @@ def _action(case: Case, result: CaseResult) -> Check:
 
 
 def _citations(case: Case, result: CaseResult) -> Check:
-    """The documents the answer must have cited. Asked only where an answer was given."""
+    """Документы, которые ответ обязан был процитировать.
+    Вопрос задают, только если ответ был дан."""
     expect = case.expect
     if not expect.cite_docs and not expect.cite_any:
         return Check("citations", None)
@@ -100,7 +103,7 @@ def _avoids(phrases: list[str], where: str, *, name: str = "text_avoids") -> Che
 
 
 def _fault_struck(case: Case, result: CaseResult) -> Check:
-    """A fault with a number of strikes to it must have struck: it is spent, so it is gone."""
+    """Сбой с числом срабатываний обязан сработать: он исчерпан, поэтому исчез."""
     one_shot = [fault for fault in case.chaos if fault.times > 0]
     if not one_shot:
         return Check("fault_struck", None)

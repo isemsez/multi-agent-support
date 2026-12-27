@@ -1,6 +1,7 @@
-"""Persistence of the dialogue: conversations, messages, turn statistics, tickets, approvals, audit.
+"""Хранение диалогов: сами диалоги, сообщения, статистика ходов, тикеты, одобрения, аудит.
 
-One `Store` owns every query the orchestrator and the API need; the graph nodes touch nothing else.
+Один `Store` держит все запросы, которые нужны
+оркестратору и API; узлы графа не трогают ничего другого.
 """
 
 from __future__ import annotations
@@ -35,7 +36,7 @@ HISTORY_LIMIT = 20
 
 
 class StoreError(Exception):
-    """The store refused an operation that the caller assumed possible."""
+    """Хранилище отказало в операции, которую вызывающий считал возможной."""
 
 
 class NotFound(StoreError):
@@ -43,11 +44,11 @@ class NotFound(StoreError):
 
 
 class NotPending(StoreError):
-    """The approval was already decided or is gone; a second decision would change nothing."""
+    """Одобрение уже решено или его больше нет; второе решение ничего бы не изменило."""
 
 
 def ticket_number(ticket_id: uuid.UUID) -> str:
-    """What the customer sees and quotes: short, readable, not the row identifier."""
+    """То, что видит и называет клиент: короткий и читаемый номер, а не идентификатор строки."""
     return f"SR-{ticket_id.hex[:8].upper()}"
 
 
@@ -61,7 +62,7 @@ class NewMessage:
 
 @dataclass(slots=True)
 class TurnRecord:
-    """What one turn leaves behind; `Store.record_turn` writes it in a single transaction."""
+    """Что оставляет после себя один ход; `Store.record_turn` записывает это одной транзакцией."""
 
     conversation_id: uuid.UUID
     scenario_id: str
@@ -82,7 +83,7 @@ class TurnRecord:
     models: list[str] = field(default_factory=list)
     prompts: list[str] = field(default_factory=list)
     unclear_count: int = 0
-    #: The scenario reached a terminal status: the conversation has no open scenario any more.
+    #: Сценарий дошёл до конечного статуса: открытого сценария у диалога больше нет.
     scenario_closed: bool = False
     conversation_status: str | None = None
     now: datetime | None = None
@@ -90,26 +91,26 @@ class TurnRecord:
 
 @dataclass(frozen=True, slots=True)
 class QueuedTurn:
-    """A live turn in line for the shadow worker."""
+    """Живой ход в очереди для воркера тени."""
 
     id: uuid.UUID
     conversation_id: uuid.UUID
     scenario_id: str
     turn_no: int
-    #: The live turn as it was queued: a `TurnDone`, as JSON.
+    #: Живой ход в том виде, в каком его поставили в очередь: `TurnDone` в JSON.
     input: dict[str, Any]
     created_at: datetime
 
 
 class Store:
-    #: Whether what is written through this store is kept. A replay may run only over a store
-    #: that keeps nothing.
+    #: Сохраняется ли то, что пишется через это хранилище. Повторный
+    #: прогон может идти только поверх хранилища, которое ничего не хранит.
     keeps_writes: bool = True
 
     def __init__(self, db: Database) -> None:
         self._db = db
 
-    # Conversations
+    # Диалоги
 
     async def create_conversation(
         self,
@@ -133,7 +134,7 @@ class Store:
             return await session.get(Conversation, conversation_id)
 
     async def set_variant(self, conversation_id: uuid.UUID, variant: str) -> None:
-        """Give a new dialogue its variant. A later turn takes the variant from the flags."""
+        """Назначить новому диалогу его вариант. Последующие ходы берут вариант из флагов."""
         async with self._db.session() as session:
             await session.execute(
                 update(Conversation)
@@ -145,7 +146,7 @@ class Store:
     async def history(
         self, conversation_id: uuid.UUID, *, limit: int = HISTORY_LIMIT
     ) -> list[HistoryMessage]:
-        """The last messages of the dialogue, oldest first: by turn, then by time inside it."""
+        """Последние сообщения диалога, старшие первыми: по ходам, затем по времени внутри хода."""
         async with self._db.session() as session:
             rows = (
                 await session.execute(
@@ -158,7 +159,7 @@ class Store:
         return [HistoryMessage(role=role, content=content) for role, content in reversed(rows)]
 
     async def messages(self, conversation_id: uuid.UUID, *, limit: int = 500) -> list[Message]:
-        """The stored dialogue, oldest first, with the kind and the sources of each message."""
+        """Сохранённый диалог, старшие первыми, с типом и источниками каждого сообщения."""
         async with self._db.session() as session:
             query = (
                 select(Message)
@@ -192,8 +193,8 @@ class Store:
             conversation = await session.get(Conversation, record.conversation_id)
             if conversation is None:
                 raise NotFound(f"conversation {record.conversation_id} does not exist")
-            # One timestamp for the turn, a microsecond more per message: the order inside a
-            # turn must not depend on the clock or on a random identifier.
+            # Один штамп времени на ход, на микросекунду больше на каждое сообщение: порядок
+            # внутри хода не должен зависеть ни от часов, ни от случайного идентификатора.
             session.add_all(
                 Message(
                     conversation_id=record.conversation_id,
@@ -249,7 +250,7 @@ class Store:
         return Decimal(str(total or 0))
 
     async def cost_since(self, since: datetime) -> Decimal:
-        """Spending of every conversation since `since`: the hourly budget reads it."""
+        """Траты всех диалогов с момента `since`: их читает часовой бюджет."""
         async with self._db.session() as session:
             total = await session.scalar(
                 select(func.coalesce(func.sum(TurnStat.cost_usd), 0)).where(
@@ -259,7 +260,7 @@ class Store:
         return Decimal(str(total or 0))
 
     async def last_outcomes(self, *, variant: str, since: datetime, limit: int) -> list[str]:
-        """The outcomes of the last turns a variant ran since a moment, newest first."""
+        """Исходы последних ходов, которые вариант провёл с некоторого момента, — новые первыми."""
         async with self._db.session() as session:
             rows = await session.scalars(
                 select(TurnStat.outcome)
@@ -269,7 +270,7 @@ class Store:
             )
             return [str(outcome) for outcome in rows.all()]
 
-    # Tickets
+    # Тикеты
 
     async def create_ticket(
         self,
@@ -299,7 +300,7 @@ class Store:
         return ticket
 
     async def open_ticket(self, conversation_id: uuid.UUID) -> Ticket | None:
-        """The ticket the conversation is waiting on, if any."""
+        """Тикет, на котором держится диалог, если он есть."""
         async with self._db.session() as session:
             return await session.scalar(
                 select(Ticket)
@@ -320,7 +321,7 @@ class Store:
             return list((await session.scalars(query)).all())
 
     async def release_ticket(self, ticket_id: uuid.UUID, *, by: str) -> Ticket:
-        """Hand the dialogue back to the bot: the next message starts a new scenario."""
+        """Вернуть диалог боту: следующее сообщение начнёт новый сценарий."""
         async with self._db.session() as session:
             ticket = await session.get(Ticket, ticket_id)
             if ticket is None:
@@ -337,7 +338,7 @@ class Store:
             await session.commit()
         return ticket
 
-    # Approvals
+    # Одобрения
 
     async def create_approval(
         self,
@@ -384,7 +385,7 @@ class Store:
         by: str,
         note: str | None = None,
     ) -> Approval:
-        """Record an operator's decision. Only a pending approval can be decided."""
+        """Записать решение оператора. Решить можно только одобрение, которое ещё ждёт."""
         async with self._db.session() as session:
             approval = await session.get(Approval, approval_id, with_for_update=True)
             if approval is None:
@@ -399,7 +400,7 @@ class Store:
         return approval
 
     async def add_approval_comment(self, approval_id: uuid.UUID, text: str) -> None:
-        """A message the customer sent while the operator is deciding."""
+        """Сообщение, которое клиент отправил, пока оператор решает."""
         async with self._db.session() as session:
             approval = await session.get(Approval, approval_id)
             if approval is None:
@@ -416,7 +417,7 @@ class Store:
         *,
         status: Literal["revoked", "expired"] = "revoked",
     ) -> bool:
-        """Withdraw a pending approval: the action will not run."""
+        """Отозвать одобрение, которое ещё ждёт: действие не выполнится."""
         async with self._db.session() as session:
             approval = await session.get(Approval, approval_id)
             if approval is None or approval.status != "pending":
@@ -427,7 +428,7 @@ class Store:
             await session.commit()
         return True
 
-    # Audit
+    # Аудит
 
     async def audit(
         self,
@@ -449,8 +450,8 @@ class Store:
             await session.commit()
 
     async def audit_trail(self, conversation_id: uuid.UUID) -> Sequence[AuditLog]:
-        """What happened to a dialogue, in the order it happened in — by the number of arrival,
-        for the clock cannot be trusted to keep one."""
+        """Что случилось с диалогом, в том порядке, в каком это
+        происходило, — по номеру прибытия: часам порядок доверять нельзя."""
         async with self._db.session() as session:
             return (
                 await session.scalars(
@@ -460,10 +461,10 @@ class Store:
                 )
             ).all()
 
-    # Release flags and their journal
+    # Флаги релиза и их журнал
 
     async def flag(self, key: str) -> dict[str, Any] | None:
-        """The flag as it was set; `None` when nobody set it."""
+        """Флаг в том виде, в каком его установили; `None`, если его никто не устанавливал."""
         async with self._db.session() as session:
             row = await session.get(Flag, key)
             return dict(row.value) if row is not None and row.value is not None else None
@@ -471,7 +472,7 @@ class Store:
     async def set_flag(
         self, key: str, value: dict[str, Any], *, by: str, kind: str, event: dict[str, Any]
     ) -> None:
-        """Change a flag and write its line in the journal, in one transaction."""
+        """Изменить флаг и записать его строку в журнал — в одной транзакции."""
         async with self._db.session() as session:
             row = await session.get(Flag, key, with_for_update=True)
             now = datetime.now(UTC)
@@ -487,7 +488,7 @@ class Store:
             await session.commit()
 
     async def rollout_events(self, *, limit: int = 50) -> list[dict[str, Any]]:
-        """The journal of flags and rollbacks, the last first, in the order they were written."""
+        """Журнал флагов и откатов, последние первыми, в порядке записи."""
         async with self._db.session() as session:
             rows = (
                 await session.scalars(
@@ -504,15 +505,15 @@ class Store:
         ]
 
     async def journal(self, kind: str, detail: dict[str, Any], *, by: str) -> None:
-        """Write a line in the journal of what is not a flag, the index of the knowledge base."""
+        """Записать строку в журнал о том, что не флаг, — об индексе базы знаний."""
         async with self._db.session() as session:
             session.add(RolloutEvent(kind=kind, detail={**detail, "by": by}))
             await session.commit()
 
-    # The shadow queue
+    # Очередь тени
 
     async def enqueue_shadow(self, done: TurnDone) -> None:
-        """Put a finished live turn in line for the shadow worker."""
+        """Поставить завершённый живой ход в очередь для воркера тени."""
         live = done.input.session
         async with self._db.session() as session:
             session.add(
@@ -526,10 +527,11 @@ class Store:
             await session.commit()
 
     async def claim_shadow(self) -> QueuedTurn | None:
-        """Take the first turn in line and mark it running. Two takers never get the same one.
+        """Взять первый ход из очереди и пометить его как запущенный.
+        Двое, кто берёт одновременно, никогда не получат один и тот же ход.
 
-        First in line is the lowest number of arrival, not the earliest clock reading: the turns
-        of a dialogue come in the order they were made, whatever the clock did in between.
+        Первый в очереди — с наименьшим номером прибытия, а не с самым ранним показанием часов.
+        Ходы диалога идут в том порядке, в каком были сделаны, что бы ни делали часы между ними.
         """
         async with self._db.session() as session:
             first = (
@@ -559,7 +561,7 @@ class Store:
         candidate: dict[str, Any],
         diff: dict[str, Any],
     ) -> None:
-        """Store what the replay came to and close the item, in one transaction."""
+        """Сохранить, к чему пришёл повторный прогон, и закрыть запись — одной транзакцией."""
         async with self._db.session() as session:
             session.add(
                 ShadowRun(
@@ -582,10 +584,11 @@ class Store:
             await session.commit()
 
     async def shadow_runs(self, *, limit: int = 50) -> list[dict[str, Any]]:
-        """The replays that were run, the last first: the live turn and what the replay did.
+        """Выполненные повторные прогоны, последние первыми:
+        живой ход и то, что сделал повторный прогон.
 
-        In the order the turns came in line, which is the order they were replayed in — and not
-        by the clock, which can put a run made later before one made earlier.
+        В порядке прихода ходов в очередь — то есть в порядке повторных прогонов,
+        а не по часам, которые могут поставить поздний прогон раньше раннего.
         """
         async with self._db.session() as session:
             rows = (
@@ -609,7 +612,8 @@ class Store:
         ]
 
     async def abandon_shadow(self, item_id: uuid.UUID) -> None:
-        """Close an item whose run could not be recorded, so that it is not left as running."""
+        """Закрыть запись, прогон которой не удалось
+        сохранить, чтобы она не осталась числиться запущенной."""
         async with self._db.session() as session:
             await session.execute(
                 update(ShadowQueueItem)
@@ -619,7 +623,8 @@ class Store:
             await session.commit()
 
     async def requeue_shadow(self) -> int:
-        """Put back every item left running: the worker that took them is gone."""
+        """Вернуть в очередь каждую запись, оставшуюся
+        запущенной: воркер, который их забрал, исчез."""
         async with self._db.session() as session:
             result = cast(
                 CursorResult[Any],
@@ -633,7 +638,7 @@ class Store:
         return int(result.rowcount or 0)
 
     async def shadow_backlog(self) -> dict[str, int]:
-        """How many items are in line for the shadow worker or in its hand, by status."""
+        """Сколько записей стоит в очереди для воркера тени или взято им в работу, по статусам."""
         async with self._db.session() as session:
             rows = await session.execute(
                 select(ShadowQueueItem.status, func.count())
@@ -655,7 +660,7 @@ def _queued(row: ShadowQueueItem) -> QueuedTurn:
 
 
 def transcript(messages: Sequence[HistoryMessage], *, limit: int = 12) -> str:
-    """The tail of the dialogue as a ticket shows it."""
+    """Конец диалога, как его показывает тикет."""
     spoken = [item for item in messages if item.role in ("user", "assistant")]
     return "\n".join(f"{item.role.upper()}: {item.content[:500]}" for item in spoken[-limit:])
 

@@ -1,4 +1,4 @@
-"""The agents of a variant: its models behind its roles, its versions of its prompts."""
+"""Агенты варианта: модели за его ролями, версии его промптов."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def registry(tmp_path: Path) -> PromptRegistry:
 
 @pytest.fixture
 async def make_runtime(registry: PromptRegistry) -> AsyncIterator:
-    """A runtime over the two prompt versions, with a local model the variants may name."""
+    """Рантайм над двумя версиями промптов, с локальной моделью, которую могут назвать варианты."""
     made: list[SupportTools] = []
 
     def make(llm: FakeLlm, *, local: str | None = LOCAL) -> Runtime:
@@ -82,7 +82,7 @@ async def test_a_variant_puts_its_model_behind_the_role_it_names(
     await agents.router.classify(TEXT, [])
 
     assert [(call.role, call.model) for call in llm.calls] == [("router", LOCAL)]
-    # The roles the variant does not name keep the models they had.
+    # Роли, которых вариант не называет, сохраняют прежние модели.
     assert agents.knowledge._llm.model_for("answer") == llm.model_for("answer")
     assert agents.action._llm.model_for("slot") == llm.model_for("slot")
 
@@ -94,7 +94,7 @@ async def test_a_variant_renders_its_own_version_of_a_prompt(make_runtime: MakeR
     await runtime.agents(Release(prompts={CLASSIFY: 1})).router.classify(TEXT, [])
     await runtime.agents(Release()).router.classify(TEXT, [])
 
-    # The variant's version, then the latest one for everybody else.
+    # Версия варианта, затем последняя — для всех остальных.
     assert [request.prompt_id for request in llm.requests] == [f"{CLASSIFY}@1", f"{CLASSIFY}@2"]
 
 

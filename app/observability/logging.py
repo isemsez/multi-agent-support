@@ -1,7 +1,8 @@
-"""structlog over the standard library: one line per event, personal data masked, no message text.
+"""structlog поверх стандартной библиотеки: одна строка на
+событие, персональные данные маскируются, текста сообщений нет.
 
-Everything the process logs goes through one formatter, uvicorn and the libraries included, so
-that a log collector sees one shape.
+Всё, что пишет процесс, — включая uvicorn и библиотеки — проходит
+через один форматтер, чтобы сборщик логов получал строки одного вида.
 """
 
 from __future__ import annotations
@@ -19,10 +20,10 @@ from app.observability.redaction import LONG_TEXT_LIMIT, is_identifier, redact, 
 
 
 class Stdout(logging.StreamHandler[TextIO]):
-    """Writes to the stdout of the moment, not to the one there was when it was made.
+    """Пишет в тот stdout, который есть сейчас, а не в тот, что был при создании обработчика.
 
-    A supervisor, and a test runner, may replace the stream while the process runs. A handler
-    bound to the old one writes into a closed file, and nothing says so.
+    Супервизор или тестовый фреймворк может заменить поток, пока процесс работает.
+    Обработчик, привязанный к старому, пишет в закрытый файл, и об этом ничего не сообщает.
     """
 
     @property
@@ -35,7 +36,8 @@ class Stdout(logging.StreamHandler[TextIO]):
 
 
 def configure_logging(level: str, *, console: bool = False) -> None:
-    """JSON on stdout by default; `console` gives the same fields in a form a person can skim."""
+    """По умолчанию JSON в stdout; `console` даёт те
+    же поля в виде, который можно пробежать глазами."""
     shared: list[Any] = [
         structlog.contextvars.merge_contextvars,
         structlog.stdlib.add_log_level,
@@ -50,8 +52,8 @@ def configure_logging(level: str, *, console: bool = False) -> None:
         wrapper_class=structlog.stdlib.BoundLogger,
         cache_logger_on_first_use=False,
     )
-    # Colour only a terminal: a pipe or a file — a test runner's capture, a log read later — gets
-    # the plain line (on Linux and macOS the codes stayed in it; on Windows they were stripped).
+    # Цвет только для терминала. В конвейер или файл — будь то вывод, который захватывают
+    # тесты, или лог, который читают позже, — строка пишется без цветовых кодов.
     renderer: Any = (
         structlog.dev.ConsoleRenderer(colors=sys.stdout.isatty())
         if console
@@ -76,7 +78,7 @@ def configure_logging(level: str, *, console: bool = False) -> None:
 
 
 def _trace_identifier(logger: Any, method_name: str, event_dict: EventDict) -> EventDict:
-    """The trace a line belongs to, when the code runs inside one: found from a span."""
+    """Трейс, к которому относится строка, когда код работает внутри трейса: берётся из спана."""
     context = otel_trace.get_current_span().get_span_context()
     if context.is_valid:
         event_dict.setdefault("trace_id", otel_trace.format_trace_id(context.trace_id))
@@ -84,18 +86,18 @@ def _trace_identifier(logger: Any, method_name: str, event_dict: EventDict) -> E
 
 
 def _without_personal_data(logger: Any, method_name: str, event_dict: EventDict) -> EventDict:
-    """A phone, a card or an address in the making of a log line never gets written."""
+    """Телефон, номер карты или адрес никогда не попадают в строку лога."""
     cleaned: EventDict = {}
     for key, value in event_dict.items():
         if key == "color_message":
-            # Uvicorn's copy of its own message with colour codes for a terminal.
+            # Копия сообщения самого uvicorn, с цветовыми кодами для терминала.
             continue
         cleaned[key] = value if is_identifier(key) else safe(value)
     return cleaned
 
 
 def _exception_text(logger: Any, method_name: str, event_dict: EventDict) -> EventDict:
-    """The traceback goes into the line as text, masked like everything else."""
+    """Трейсбек попадает в строку как текст и маскируется, как всё остальное."""
     info = event_dict.pop("exc_info", None)
     if not info:
         return event_dict

@@ -1,1 +1,1 @@
-"""Orchestrator: the graph of one scenario and the runner of one turn."""
+"""Оркестратор: граф одного сценария и исполнитель одного хода."""

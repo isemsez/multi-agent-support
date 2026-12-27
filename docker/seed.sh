@@ -1,7 +1,7 @@
 #!/bin/sh
-# What `make demo-seed` runs inside the container of the application: the mock services of the
-# demo, back to their seed. `docker compose exec` does not pass through the entrypoint, so the
-# token is read here again — where every service of the demo reads it (docker/migrate.sh).
+# То, что `make demo-seed` запускает внутри контейнера приложения: mock-сервисы демо
+# возвращаются к своему семени. `docker compose exec` не проходит через entrypoint, поэтому
+# токен читается здесь ещё раз — там же, где его читает каждый сервис демо (docker/migrate.sh).
 set -eu
 
 if [ -z "${ADMIN_TOKEN:-}" ] && [ -s /demo/admin_token ]; then

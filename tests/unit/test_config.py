@@ -25,9 +25,9 @@ def test_missing_env_file_and_empty_key_are_accepted() -> None:
 
 
 def test_an_empty_value_is_no_value(tmp_path, monkeypatch) -> None:
-    """Found while following the instructions for a first run: `.env.example` ends its key
-    lines with `=`. Read as they stood, the bot took an empty key for a key, went to the model
-    on every turn and failed on authentication; the keyword rules never had a chance."""
+    """Строки ключей в `.env.example` оканчиваются на `=`. Пустое значение —
+    не ключ. Приняв его за ключ, бот ходил бы к модели на каждом ходу и падал
+    бы на аутентификации. Правилам по ключевым словам не оставалось бы шансов."""
     env = tmp_path / ".env"
     env.write_text("DEEPSEEK_API_KEY=\nADMIN_TOKEN=\n", encoding="utf-8")
 

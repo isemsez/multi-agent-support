@@ -1,4 +1,5 @@
-"""A running orchestrator: in-memory checkpoints, mock services, the fake model, real storage."""
+"""Работающий оркестратор: чекпоинты в памяти,
+mock-сервисы, подставная модель, настоящее хранилище."""
 
 from __future__ import annotations
 
@@ -38,14 +39,14 @@ REFUND_REASON = "не подошёл размер"
 
 
 def routes(fake: FakeLlm, *intents: str) -> None:
-    """Script the router: these intents in order, the last one repeating."""
+    """Задайте роутеру сценарий: эти intent по порядку, последний повторяется."""
     for intent in intents[:-1]:
         fake.decides("router", {"intent": intent, "confidence": 0.95}, times=1)
     fake.decides("router", {"intent": intents[-1], "confidence": 0.95})
 
 
 def saying(text: str) -> Callable[[str], bool]:
-    """Match the message of this turn. A prompt carries the history too; the new text ends it."""
+    """Сверяется сообщение этого хода. Промпт несёт и историю; новый текст завершает её."""
     return lambda prompt: prompt.rstrip().endswith(text)
 
 
@@ -65,7 +66,7 @@ def question_of(events: Sequence[Event]) -> dict[str, Any] | None:
 
 
 def ticket_of(events: Sequence[Event]) -> dict[str, Any]:
-    """The `escalation` event: the ticket number and the reason."""
+    """Событие `escalation`: номер тикета и причина."""
     escalations = of_type(events, "escalation")
     assert escalations, f"no escalation in {[event.type for event in events]}"
     return dict(escalations[-1].data)
@@ -98,14 +99,14 @@ class Harness:
     orchestrator: Orchestrator
     conversation: Conversation
     release: Release
-    #: The mock services the tools of the harness talk to, in process.
+    #: Mock-сервисы, к которым обращаются инструменты стенда, в том же процессе.
     orders: FastAPI
     refunds: FastAPI
     clock: list[datetime] = field(default_factory=lambda: [START])
     turns: list[list[Event]] = field(default_factory=list)
 
     def restart(self, checkpointer: Any) -> None:
-        """The process starts again: a new graph and checkpointer over the same stores."""
+        """Процесс запускается заново: новый граф и чекпоинтер над теми же хранилищами."""
         self.orchestrator = Orchestrator(self.runtime, checkpointer)
 
     async def send(self, text: str) -> list[Event]:
@@ -120,7 +121,7 @@ class Harness:
     async def decide(
         self, approval_id: str, decision: str, *, note: str | None = None
     ) -> list[Event]:
-        """An operator decides a pending approval: the record first, then the graph."""
+        """Оператор решает судьбу заявки на одобрение, которая ждёт: сначала запись, затем граф."""
         operator = "operator_olga"
         await self.store.decide_approval(UUID(approval_id), decision, by=operator, note=note)  # type: ignore[arg-type]
         conversation = await self.saved()
@@ -188,7 +189,7 @@ class Harness:
 
 
 async def ask_refund(harness: Harness, text: str) -> list[Event]:
-    """One turn that names the order and the reason: the model supplies the reason."""
+    """Один ход, называющий заказ и причину: причину подставляет модель."""
     routes(harness.llm, "refund", "other")
     harness.llm.decides("slot", {"reason": REFUND_REASON})
     return await harness.send(text)
@@ -242,7 +243,7 @@ async def harness(db: Database, mock_apps: MockApps) -> AsyncIterator[Harness]:
 
 @pytest.fixture
 async def refund_waiting_for_confirmation(harness: Harness) -> Harness:
-    """A dialogue paused at the confirmation of a full refund of ORD-1001."""
+    """Диалог, остановленный на подтверждении полного возврата по ORD-1001."""
     routes(harness.llm, "refund", "other")
     harness.llm.decides("slot", {"reason": None}, when=saying("из заказа ORD-1001"))
     harness.llm.decides("slot", {"reason": REFUND_REASON}, when=saying(REFUND_REASON.capitalize()))
@@ -255,7 +256,7 @@ async def refund_waiting_for_confirmation(harness: Harness) -> Harness:
 
 @pytest.fixture
 async def cancel_waiting_for_confirmation(harness: Harness) -> Harness:
-    """Paused at the confirmation of cancelling ORD-1003, an order still in processing."""
+    """Остановлен на подтверждении отмены ORD-1003 — заказ ещё в обработке."""
     routes(harness.llm, "cancel", "other")
     events = await harness.send("Отмените заказ ORD-1003")
     assert question_of(events)["kind"] == "confirmation"  # type: ignore[index]
@@ -264,7 +265,7 @@ async def cancel_waiting_for_confirmation(harness: Harness) -> Harness:
 
 @pytest.fixture
 async def refund_awaiting_operator(harness: Harness) -> Harness:
-    """A variant with operator approval: the customer confirmed, the operator has not decided."""
+    """Вариант с одобрением оператора: клиент подтвердил, оператор ещё не решил."""
     harness.release = Release(human_approval_required=True)
     await ask_refund(harness, f"Вернуть товар из заказа ORD-1001, {REFUND_REASON}")
     events = await harness.send("Да")

@@ -1,4 +1,4 @@
-"""Retries and the circuit breaker in front of every tool call."""
+"""Повторы и автомат защиты перед каждым вызовом инструмента."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ class BreakerPolicy:
 
 @dataclass(frozen=True, slots=True)
 class ResiliencePolicy:
-    """Timeouts, retries and the breaker of the client, as the architecture document fixes them."""
+    """Тайм-ауты, повторы и автомат защиты клиента."""
 
     connect_seconds: float = 1.0
     read_seconds: float = 8.0
@@ -40,7 +40,7 @@ class ResiliencePolicy:
 
 @dataclass(frozen=True, slots=True)
 class ToolCallRecord:
-    """One tool call as turn statistics see it, refused calls included."""
+    """Один вызов инструмента, как его видит статистика ходов, включая вызовы с отказом."""
 
     tool: str
     ok: bool
@@ -50,11 +50,12 @@ class ToolCallRecord:
 
 
 class _Open(Exception):
-    """The breaker refused the call: no request was made."""
+    """Автомат защиты отказал вызову: запроса не было."""
 
 
 class CircuitBreaker:
-    """Closes on failures, reopens on a failed probe. One probe at a time."""
+    """При сбоях перестаёт пропускать вызовы, при
+    неудачной пробе отказывает снова. Одна проба за раз."""
 
     def __init__(
         self, policy: BreakerPolicy, *, clock: Callable[[], float] = time.monotonic
@@ -72,7 +73,7 @@ class CircuitBreaker:
         return "half_open" if self._probing else "open"
 
     def enter(self) -> None:
-        """Pass, become the probe of a half-open breaker, or refuse the call."""
+        """Вызов проходит, становится пробой полуприоткрытого автомата защиты или получает отказ."""
         if self._opened_at is None:
             return
         if self._clock() - self._opened_at < self._policy.open_seconds:
@@ -98,7 +99,8 @@ class CircuitBreaker:
 
 
 class Resilience:
-    """Retries transient failures of a call inside a time budget, behind a breaker per tool."""
+    """Повторяет временные сбои вызова в рамках бюджета
+    времени, автомат защиты — свой на каждый инструмент."""
 
     def __init__(
         self,
@@ -119,7 +121,8 @@ class Resilience:
         return breaker.state if breaker is not None else "closed"
 
     async def call[T](self, tool: str, operation: Callable[[], Awaitable[T]]) -> T:
-        """Run `operation`. A transient `ToolError` is retried; any other error passes through."""
+        """Выполнить `operation`. Временный `ToolError`
+        повторяется; любая другая ошибка проходит насквозь."""
         breaker = self._breakers.setdefault(
             tool, CircuitBreaker(self.policy.breaker, clock=self._clock)
         )
@@ -144,7 +147,7 @@ class Resilience:
                         raise
                     await self._sleep(delay)
         except _Open:
-            # A refusal is not a failure of the service; it must not extend the outage.
+            # Отказ — это не сбой сервиса; он не должен продлевать недоступность.
             error = ToolError(
                 "SERVICE_UNAVAILABLE", tool=tool, detail="circuit is open", transient=True
             )

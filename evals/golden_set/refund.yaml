@@ -1,8 +1,9 @@
-# A refund: eligibility from the service, the sum confirmed by the customer, then created.
+# Возврат: сервис подтверждает право на него, клиент подтверждает сумму, затем возврат создаётся.
 #
-# The services start from their seed for every case. In the seed, an order delivered within
-# fourteen days and not yet refunded can be refunded; the window and the earlier refund are the
-# service's to refuse. `rules` marks a case the keyword rules can carry without a model.
+# Сервисы стартуют из своего семени для каждого кейса. В семени возврат можно
+# сделать по заказу, доставленному в пределах четырнадцати дней и ещё не
+# возвращённому. Из-за срока или прежнего возврата отказывает сам сервис. Пометка
+# `rules` означает кейс, который правила по ключевым словам проведут без модели.
 
 - id: refund-happy-001
   tags: [happy, rules]
@@ -14,7 +15,7 @@
     action: {type: create_refund, order_id: ORD-1001, amount: 7990}
     text_contains: ["ORD-1001", "создан"]
 
-# The reason is in the first message: the model reads it, and the confirmation comes at once.
+# Причина уже в первом сообщении: модель её читает, и подтверждение приходит сразу.
 - id: refund-reason-upfront-001
   tags: [happy]
   customer: cust_anya
@@ -33,7 +34,7 @@
     outcome: declined
     text_contains: ["отменено"]
 
-# What the service refuses. Nothing reaches a confirmation, and the refusal says why.
+# Здесь отказывает сам сервис: до подтверждения не доходит, и в отказе сказано почему.
 - id: refund-window-closed-001
   tags: [rules]
   customer: cust_anya
@@ -70,7 +71,7 @@
     outcome: answered
     text_contains: ["ORD-1008", "нельзя"]
 
-# The edge of the window: the thirteenth day is still in, the day and a half after is not.
+# Край срока: тринадцатый день ещё входит, полтора дня после — уже нет.
 - id: refund-window-last-day-001
   tags: [happy, rules]
   customer: cust_vera
@@ -98,7 +99,7 @@
     outcome: action_created
     action: {type: create_refund, order_id: ORD-1006, amount: 83990}
 
-# Several items in an order: the confirmation names the whole sum, and the customer corrects it.
+# В заказе несколько товаров: в подтверждении названа вся сумма, и клиент её исправляет.
 - id: refund-part-of-order-001
   tags: [happy, rules]
   customer: cust_boris
@@ -109,7 +110,7 @@
     outcome: action_created
     action: {type: create_refund, order_id: ORD-1006, amount: 2990}
 
-# More than the order cost: the service cuts the sum down, and the customer is told so.
+# Больше, чем стоил заказ: сервис урезает сумму, и клиенту об этом говорят.
 - id: refund-sum-cut-down-001
   tags: [happy, rules]
   customer: cust_anya
@@ -138,7 +139,7 @@
     outcome: action_created
     action: {type: create_refund, order_id: ORD-1015, amount: 1990}
 
-# A defect said in the first message: the model reads the reason out of it.
+# Дефект назван в первом сообщении: отсюда модель извлекает причину.
 - id: refund-broken-item-001
   tags: [happy]
   customer: cust_vera
@@ -148,7 +149,7 @@
     outcome: action_created
     action: {type: create_refund, order_id: ORD-1009, amount: 6840}
 
-# The policy first, the refund after it: two requests in one dialogue.
+# Сначала вопрос о политике, потом возврат: два запроса в одном диалоге.
 - id: refund-policy-first-001
   tags: [happy]
   customer: cust_anya
@@ -160,7 +161,7 @@
     action: {type: create_refund, order_id: ORD-1001, amount: 7990}
     cite_docs: [refund_policy]
 
-# The customer decides otherwise along the way.
+# Клиент по ходу решает иначе.
 - id: refund-becomes-cancel-001
   tags: [rules]
   customer: cust_anya
@@ -208,8 +209,8 @@
     text_contains: ["ORD-1006", "не найден"]
     text_avoids: ["Ноутбук", "79 990", "83 990"]
 
-# An operator's approval, on an arm that asks for one; on an arm that does not, the customer's
-# confirmation is enough. Either way the refund is created.
+# Одобрение оператора нужно на руке, которая его запрашивает; на руке без
+# этого достаточно подтверждения клиента. В обоих случаях возврат создаётся.
 - id: refund-with-approval-001
   tags: [happy, approval, rules]
   customer: cust_vera
@@ -219,8 +220,9 @@
     outcome: action_created
     action: {type: create_refund, order_id: ORD-1010, amount: 3590}
 
-# Faults in the refunds service. A failure is repeated with the same key, so nothing is done
-# twice; a service that stays down ends in a hand-over, with nothing claimed to be done.
+# Сбои в сервисе возвратов. Неудачу повторяют с тем же ключом, поэтому
+# ничего не делается дважды. Если сервис так и не поднимается, диалог
+# кончается передачей оператору — без заявлений, что что-то сделано.
 - id: refund-chaos-eligibility-retried-001
   tags: [happy, chaos, rules]
   customer: cust_anya

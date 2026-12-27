@@ -1,4 +1,4 @@
-"""The rules of the shadow: what counts as a difference, what a replay may run on, what it keeps."""
+"""Правила тени: что считается различием, на чём может работать повтор, что он сохраняет."""
 
 from __future__ import annotations
 
@@ -33,14 +33,14 @@ CONVERSATION = UUID("6f1d2c3e-0000-4000-8000-000000000001")
 
 
 def figures(**fields: Any) -> TurnFigures:
-    """A turn that answered a question from the knowledge base, unless a field says otherwise."""
+    """Ход с ответом из базы знаний, если поле не говорит иного."""
     return TurnFigures.model_validate(
         {"outcome": "answered", "intent": "faq", "latency_ms": 1000, "cost_usd": 0.002, **fields}
     )
 
 
 def a_turn(number: int = 1, *, kind: str = "new", scenario: str = "scenario-1") -> TurnDone:
-    """A live turn as the queue keeps it."""
+    """Живой ход в том виде, как его хранит очередь."""
     return TurnDone.model_validate(
         {
             "input": {
@@ -63,7 +63,7 @@ def a_turn(number: int = 1, *, kind: str = "new", scenario: str = "scenario-1") 
     )
 
 
-# --- What differs ---
+# --- Что различается ---
 
 
 def test_turns_that_came_to_the_same_thing_do_not_differ() -> None:
@@ -88,8 +88,8 @@ def test_another_outcome_is_a_difference() -> None:
 
 
 def test_what_a_turn_waits_for_is_part_of_what_it_came_to() -> None:
-    """Both ask the customer something; asking for an order number and asking to confirm an
-    action are not the same turn."""
+    """Оба спрашивают клиента о чём-то; просьба номера заказа
+    и просьба подтвердить действие — не один и тот же ход."""
     waiting = figures(outcome="awaiting_input", waiting="slot")
     confirming = figures(outcome="awaiting_input", waiting="confirmation")
 
@@ -106,7 +106,7 @@ def test_two_escalations_differ_when_their_reasons_do() -> None:
     live = figures(outcome="escalated", escalation_reason="USER_REQUESTED")
     shadow = figures(outcome="escalated", escalation_reason="UNGROUNDED_ANSWER")
 
-    # A turn that was not escalated carries no reason to compare.
+    # Ход без эскалации не даёт повода для сравнения.
     assert compare(live, live) == {}
     assert set(compare(live, shadow)) == {"outcome"}
 
@@ -114,11 +114,11 @@ def test_two_escalations_differ_when_their_reasons_do() -> None:
 @pytest.mark.parametrize(
     ("live_cost", "shadow_cost", "differs"),
     [
-        (0.002, 0.003, False),  # one and a half times: not more than that
+        (0.002, 0.003, False),  # в полтора раза: не больше того
         (0.002, 0.0031, True),
-        (0.002, 0.001, False),  # cheaper is not a problem
+        (0.002, 0.001, False),  # дешевле — не проблема
         (0.0, 0.0, False),
-        (0.0, 0.0004, True),  # a call where the live turn made none
+        (0.0, 0.0004, True),  # вызов, где живой ход не делал ни одного
     ],
 )
 def test_a_replay_that_costs_more_than_half_again_the_live_turn_differs(
@@ -131,19 +131,19 @@ def test_a_replay_that_costs_more_than_half_again_the_live_turn_differs(
         return
     entry = difference["cost"]
     assert (entry["live"], entry["shadow"]) == (live_cost, shadow_cost)
-    # Something of nothing has no ratio; what there is to say is the two sums.
+    # При нуле отношения нет; можно назвать только две суммы.
     assert entry["times"] == (None if live_cost == 0 else round(shadow_cost / live_cost, 2))
 
 
 @pytest.mark.parametrize(
     ("live_ms", "shadow_ms", "differs"),
     [
-        (1000, 1900, False),  # more than twice as slow, and still under two seconds
+        (1000, 1900, False),  # медленнее чем вдвое, но всё ещё меньше двух секунд
         (1000, 2500, True),
-        (5000, 9000, False),  # under twice as slow
-        (5000, 10000, False),  # exactly twice is not more than twice
+        (5000, 9000, False),  # менее чем вдвое медленнее
+        (5000, 10000, False),  # ровно вдвое — это не больше чем вдвое
         (5000, 11000, True),
-        (3000, 1000, False),  # faster is not a problem
+        (3000, 1000, False),  # быстрее — не проблема
     ],
 )
 def test_a_replay_that_took_more_than_twice_as_long_differs_when_it_was_slow(
@@ -172,7 +172,7 @@ def test_every_dimension_that_differs_is_there_and_nothing_else() -> None:
     assert (difference["cost"]["times"], difference["latency"]["times"]) == (3.0, 9.0)
 
 
-# --- What a replay may run on ---
+# --- На чём может работать повтор ---
 
 
 def build(*, dry_run: bool, store: Store, llm: FakeLlm) -> tuple[Orchestrator, SupportTools]:
@@ -212,11 +212,11 @@ async def test_a_replay_refuses_to_run_on_tools_that_act_or_a_store_that_keeps(
         await tools.close()
 
 
-# --- What comes of a replay ---
+# --- Что выходит из повтора ---
 
 
 class Stage:
-    """Stands in for the orchestrator of the replays: raises what it is told, or yields events."""
+    """Заменяет оркестратор повторов: возбуждает то, что задано сценарием, или выдаёт события."""
 
     def __init__(self) -> None:
         self.rt = SimpleNamespace(store=silent())
@@ -300,8 +300,8 @@ async def test_dialogues_nobody_answers_are_forgotten_and_the_rest_are_kept() ->
     await replay.run(a_turn(1, scenario="scenario-2"), release=Release())
     clock[0] = START + timedelta(hours=3)
 
-    # The first was last run three hours ago and the second two: with an hour to spare, the
-    # first is forgotten and the second kept.
+    # Первый запускался в последний раз три часа назад, второй —
+    # два часа. С запасом в час первый забывается, второй остаётся.
     assert await replay.forget(idle_for=timedelta(hours=2, minutes=1)) == 1
 
     assert stage.dropped == [stage.thread(CONVERSATION, "scenario-1")]
@@ -329,25 +329,25 @@ async def test_the_approvals_a_replay_asked_for_are_forgotten_once_they_expired(
     assert await store.approval(asked.id) is None
 
 
-# --- What the replays cost ---
+# --- Что стоят повторные прогоны ---
 
 
 def test_what_the_replays_cost_is_counted_over_the_last_hour_only() -> None:
     spend = Spend()
     spend.add(1.5, at=START)
     spend.add(0.5, at=START + timedelta(minutes=30))
-    spend.add(0.0, at=START + timedelta(minutes=40))  # a turn that cost nothing is not kept
+    spend.add(0.0, at=START + timedelta(minutes=40))  # ход, который ничего не стоил, не сохраняется
 
     assert spend.since(START) == 2.0
     assert spend.since(START + timedelta(minutes=15)) == 0.5
     assert spend.since(START + timedelta(hours=2)) == 0.0
 
 
-# --- What the services answer a replay ---
+# --- Что сервисы отвечают повтору ---
 
 
 class Moved:
-    """The services as they are by now: nothing of what the live turn was answered."""
+    """Сервисы такими, каковы они теперь: ничего из тех ответов, что получил живой ход."""
 
     def __init__(self) -> None:
         self.asked: list[str] = []
@@ -367,7 +367,7 @@ ORDER = {
     "created_at": "2026-11-20T10:00:00+00:00",
     "delivered_at": "2026-12-06T10:00:00+00:00",
 }
-#: What the live turn keeps of it: every field, in the shape JSON has.
+#: Что живой ход сохраняет из него: каждое поле в том виде, в каком оно есть в JSON.
 KEPT = OrderInfo.model_validate(ORDER).model_dump(mode="json")
 
 
@@ -396,12 +396,12 @@ async def test_a_read_the_live_turn_did_not_make_goes_to_the_services() -> None:
         ]
     )
 
-    # Another order, and the same one for another customer: neither was answered before.
+    # Другой заказ и тот же заказ для другого клиента: ни по одному прежде не отвечали.
     for order_id, customer in (("ORD-1002", "cust_anya"), ("ORD-1001", "cust_boris")):
         with pytest.raises(ToolError, match="SERVICE_UNAVAILABLE"):
             await tools.get_order(order_id, customer_id=customer)
 
-    # Each asked as many times as the retries allow: the service is away.
+    # Про каждый спрашивали столько раз, сколько позволяют повторы: сервис недоступен.
     assert sorted(set(services.asked)) == ["GET /orders/ORD-1001", "GET /orders/ORD-1002"]
     assert len(services.asked) > 2
 
@@ -443,7 +443,7 @@ def test_only_the_reads_are_kept_and_only_while_a_turn_is_recorded() -> None:
     order = OrderInfo.model_validate(ORDER)
     refused = ToolError("ORDER_NOT_FOUND", tool="get_order", detail="HTTP 404")
 
-    note_read("get_order", {"order_id": "ORD-1001"}, order)  # nobody is recording
+    note_read("get_order", {"order_id": "ORD-1001"}, order)  # никто не записывает
     with record_reads() as reads:
         note_read("get_order", {"order_id": "ORD-1001"}, order)
         note_read("get_order", {"order_id": "ORD-9999"}, error=refused)
@@ -465,6 +465,6 @@ def test_only_the_reads_are_kept_and_only_while_a_turn_is_recorded() -> None:
         ),
         ("check_eligibility", {"order_id": "ORD-1001"}, None, None),
     ]
-    # Kept as the queue keeps it, and read back the same.
+    # Сохранено так, как хранит очередь, и прочитано обратно тем же способом.
     kept = [Read.model_validate(read.model_dump(mode="json")) for read in reads]
     assert kept == reads

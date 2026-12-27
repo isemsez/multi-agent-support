@@ -1,1 +1,1 @@
-"""Unit tests of retrieval building blocks."""
+"""Модульные тесты строительных блоков поиска."""

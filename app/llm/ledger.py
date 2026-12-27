@@ -1,4 +1,5 @@
-"""Per-turn ledger of model calls: it feeds turn statistics and stops a runaway agent."""
+"""Учёт вызовов модели за каждый ход: он даёт данные
+статистике ходов и останавливает разогнавшегося агента."""
 
 from __future__ import annotations
 
@@ -17,11 +18,13 @@ class CallLedger:
     limit: int
     started: int = 0
     records: list[LlmCallRecord] = field(default_factory=list)
-    #: Hears of every call once it is over, with what the model saw and said: the trace of the turn.
+    #: Узнаёт о каждом вызове, когда тот закончился, вместе
+    #: с тем, что модель видела и говорила: это трейс хода.
     on_call: Callable[[LlmCallRecord], None] | None = None
 
     def begin(self) -> None:
-        """Count a call before it is made: the limit stops spending, not only reporting."""
+        """Считать вызов ещё до его выполнения: лимит
+        останавливает траты, а не только сообщает о них."""
         if self.started >= self.limit:
             raise LlmBudgetError(f"the limit of {self.limit} model calls per turn is reached")
         self.started += 1
@@ -47,9 +50,9 @@ class CallLedger:
 def call_budget(
     limit: int, *, on_call: Callable[[LlmCallRecord], None] | None = None
 ) -> Iterator[CallLedger]:
-    """Every model call made inside the block counts against one turn, and `on_call` hears of it.
+    """Каждый вызов модели внутри блока относится к одному ходу, и `on_call` узнаёт о нём.
 
-    It does not matter which client made the call: a real one, the fake of a test or a replay.
+    Неважно, какой клиент сделал вызов: настоящий, подставная модель теста или повтор.
     """
     ledger = CallLedger(limit, on_call=on_call)
     token = _current.set(ledger)

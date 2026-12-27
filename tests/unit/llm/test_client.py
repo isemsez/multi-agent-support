@@ -1,4 +1,4 @@
-"""The OpenAI-compatible client on a scripted endpoint: accounting, retries, streams, limits."""
+"""Совместимый с OpenAI клиент на скриптованном эндпоинте: учёт, повторы, потоки, лимиты."""
 
 from __future__ import annotations
 
@@ -66,7 +66,7 @@ async def test_complete_returns_text_usage_and_price(
     assert request["model"] == "deepseek-flash"
     assert request["messages"] == MESSAGES
     assert request["stream"] is False
-    # Parameters the caller did not ask for are not sent.
+    # Параметры, которых вызывающий не просил, не отправляются.
     assert "temperature" not in request
     assert "max_tokens" not in request
     assert "response_format" not in request
@@ -97,7 +97,7 @@ async def test_a_model_missing_from_the_price_table_gets_the_default_price(
 
     result = await make_llm(models=models).complete(MESSAGES, role="router")
 
-    # The endpoint reports the model under its own name, and that name sets the price.
+    # Эндпоинт сообщает модель под её собственным именем, и это имя задаёт цену.
     assert result.model == "brand-new-model"
     assert result.cost_usd == pytest.approx((1000 + 100) * 1000 / 1_000_000)
 
@@ -148,7 +148,7 @@ async def test_retries_stop_when_the_time_budget_is_spent(
     make_llm: MakeLlm, endpoint: FakeEndpoint, sleeps: list[float]
 ) -> None:
     endpoint.then(failure(503, "down"), completion("ok"))
-    # Every delay of the first retry is at least half a second; the budget is shorter.
+    # Каждая задержка первого повтора — не меньше полсекунды; бюджет времени короче.
     llm = make_llm(retry=RetryPolicy(attempts=3, first_delay=1.0, budget_seconds=0.4))
 
     with pytest.raises(LlmUnavailableError):
@@ -263,7 +263,7 @@ async def test_every_call_reaches_the_ledger_of_the_turn_with_what_the_model_saw
         ("router", None),
     ]
     assert seen[0].error is None
-    # One line per message, as the trace shows the prompt; and the answer as it came.
+    # По строке на сообщение, как трейс показывает промпт; и ответ как пришёл.
     assert seen[0].input_text == "user: Где мой заказ?"
     assert seen[0].output_text == "ok"
     assert seen[1].error is not None
@@ -285,7 +285,7 @@ async def test_the_turn_limit_refuses_a_call_before_it_is_made(
 
     assert len(endpoint.requests) == 2
     assert ledger.started == 2
-    # 100 prompt tokens at 10 and 10 completion tokens at 100, per million.
+    # 100 токенов промпта по 10 и 10 токенов ответа по 100 за миллион.
     assert [record.cost_usd for record in ledger.records] == [pytest.approx(0.002)] * 2
 
 
@@ -294,7 +294,7 @@ async def test_stream_yields_deltas_then_usage(make_llm: MakeLlm, endpoint: Fake
 
     events = await collect(make_llm().stream(MESSAGES, role="answer"))
 
-    # Deltas first; the last chunk carries the accounting and no text.
+    # Сначала дельты; последний кусок несёт учёт и не несёт текста.
     assert [chunk.delta for chunk in events] == ["Заказ ", "в пути", ""]
     final = events[-1]
     assert final.usage == Usage(prompt_tokens=100, completion_tokens=5, cached_prompt_tokens=50)
@@ -335,7 +335,7 @@ async def test_a_stream_is_not_retried_once_text_was_shown(make_llm: MakeLlm) ->
             async for chunk in make_llm(http_client=http).stream(MESSAGES, role="answer"):
                 events.append(chunk)
 
-    # A retry would repeat text the customer has already read.
+    # Повтор воспроизвёл бы текст, который клиент уже прочитал.
     assert [chunk.delta for chunk in events] == ["Привет"]
 
 
@@ -387,7 +387,7 @@ async def test_structured_parses_fenced_json_and_marks_the_request(
     assert decision == Decision(intent="refund", confidence=0.9)
     request = endpoint.requests[0]
     assert request["response_format"] == {"type": "json_object"}
-    # Classification must be reproducible: the temperature is pinned to zero.
+    # Классификация должна воспроизводиться: температура закреплена на нуле.
     assert request["temperature"] == 0.0
     assert request["messages"][0]["content"].startswith("Ответь одним валидным JSON")
 

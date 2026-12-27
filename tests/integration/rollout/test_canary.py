@@ -1,4 +1,4 @@
-"""The canary over real statistics and real flags: what it reads, and what a rollback writes."""
+"""Canary поверх настоящей статистики и флагов: что он читает и что пишет откат."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ ALL = {"variant": "candidate", "traffic_pct": 100}
 
 
 async def lived(harness: Harness, variant: str, outcomes: list[str], *, at: datetime) -> None:
-    """Turns a variant ran: one statistics row each, in order."""
+    """Ходы, которые шли на варианте: по строке статистики на каждый, по порядку."""
     for number, outcome in enumerate(outcomes, start=1):
         await harness.store.record_turn(
             TurnRecord(
@@ -48,7 +48,7 @@ async def test_the_canary_rolls_the_candidate_back_when_it_does_worse(
     assert look is not None and look.verdict == "rolled_back"
     assert look.reason == "success 50% against 90% of the stable variant"
     assert (look.candidate.turns, look.stable.turns) == (50, 50)
-    # What a rollback does: nobody gets the candidate, and the journal says why.
+    # Что делает откат: кандидат не достаётся никому, а журнал объясняет почему.
     assert {await releases.for_new(uuid4()) for _ in range(10)} == {"stable"}
     (newest, _) = await harness.store.rollout_events()
     assert newest["kind"] == "rollback"
@@ -77,7 +77,7 @@ async def test_turns_from_before_the_candidate_was_raised_are_not_counted(
 
     look = await Canary(harness.db, releases).check()
 
-    # However bad, it was another rollout: this one has not been measured yet.
+    # Каким бы плохим он ни был, это было другое внедрение: текущее ещё не измерено.
     assert look is not None and look.verdict == "few_turns"
     assert (look.candidate.turns, look.stable.turns) == (0, 0)
     assert [entry["kind"] for entry in await harness.store.rollout_events()] == ["flag_set"]
@@ -88,7 +88,7 @@ async def test_one_look_reads_no_more_than_the_last_turns_of_the_window(
 ) -> None:
     await releases.set_flag(CANDIDATE, ALL, by="admin")
     now = datetime.now(tz=UTC)
-    # The candidate began badly and got better: only its last turns are read.
+    # Кандидат начал плохо и выправился: читаются только его последние ходы.
     await lived(harness, "candidate", ["escalated"] * 50 + ["answered"] * 50, at=now)
     await lived(harness, "stable", ["answered"] * 50, at=now + timedelta(seconds=1))
 
@@ -123,7 +123,7 @@ async def test_the_watch_looks_again_and_again_and_stops_when_asked(
         stop.set()
         await asyncio.wait_for(watching, timeout=5)
 
-    # It rolled the candidate back once, and had nothing more to look at.
+    # Он откатил кандидата один раз, и смотреть стало больше не на что.
     assert canary.last is not None and canary.last.verdict == "rolled_back"
     rollbacks = [
         entry for entry in await harness.store.rollout_events() if entry["kind"] == "rollback"

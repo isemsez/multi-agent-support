@@ -1,4 +1,4 @@
-"""A turn on a variant: the models and the prompt versions it names are the ones that ran."""
+"""Ход на варианте: выполнились именно те модели и версии промптов, которые он называет."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ async def test_a_turn_runs_on_the_models_and_prompt_versions_of_its_variant(
     await harness.send("Где заказ ORD-1001?")
 
     (row,) = await harness.stats()
-    # The variant's model behind the router: the strong one, where every dialogue uses the small.
+    # Модель варианта за роутером: большая, тогда как каждый обычный диалог использует малую.
     assert row["models"] == {"used": [settings.model_large]}
     assert row["prompts"] == {"used": ["router.classify@1"]}
     assert [(call.role, call.model) for call in harness.llm.calls] == [
@@ -35,7 +35,7 @@ async def test_a_turn_runs_on_the_models_and_prompt_versions_of_its_variant(
 async def test_a_variant_naming_what_is_not_there_fails_the_turn_and_says_so(
     harness: Harness,
 ) -> None:
-    """Refused before any model is asked: the dialogue gets the fallback, not a half-run turn."""
+    """Отказ до того, как спросят хоть одну модель: диалог получает fallback, а не полусырой ход."""
     routes(harness.llm, "order_status")
     harness.release = Release(variant="broken", models={"router": "no-such-model"})
 

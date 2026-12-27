@@ -1,1 +1,1 @@
-"""Mock services: orders and refunds."""
+"""Mock-сервисы: заказы и возвраты."""

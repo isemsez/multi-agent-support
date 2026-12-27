@@ -1,9 +1,10 @@
-"""The mock services of an eval run: started for it, reset for every case, stopped after it.
+"""Mock-сервисы прогона оценки: запускаются для него,
+сбрасываются для каждого кейса, останавливаются после него.
 
-They are the real services over real HTTP — with the timeouts that only a socket has. What is
-the developer's is left alone: the ports of `make mocks`, the state under `data/mock`, the token
-in `.env`. The run owns a state directory of its own, a token of its own, and one Redis index
-for what its services remember of the requests they served.
+Это настоящие сервисы через настоящий HTTP — с таймаутами, какие есть только у
+сокета. Что принадлежит разработчику, не трогается: порты `make mocks`, состояние под
+`data/mock`, токен в `.env`. Прогон владеет своим каталогом состояния, своим токеном
+и одним индексом Redis для того, что его сервисы запомнили об обслуженных запросах.
 """
 
 from __future__ import annotations
@@ -32,17 +33,17 @@ SERVICES: tuple[tuple[str, str], ...] = (
     ("orders", "mocks.orders_service.main:create_app"),
     ("refunds", "mocks.refunds_service.main:create_app"),
 )
-#: A Redis index of its own: 0 is the application's, 15 the tests'.
+#: Свой индекс Redis: 0 — у приложения, 15 — у тестов.
 REDIS_INDEX = 13
 READY_TIMEOUT_SECONDS = 60.0
 
 
 class ServicesError(Exception):
-    """The services could not be started, or one of them refused what the run asked of it."""
+    """Сервисы не удалось запустить или один из них отказал в том, что просил прогон."""
 
 
 class Services(Protocol):
-    """What a run needs of the mock services. A run starts real ones; a test brings its own."""
+    """Что прогону нужно от mock-сервисов. Прогон запускает настоящие; тест приносит свои."""
 
     @property
     def orders_url(self) -> str: ...
@@ -90,7 +91,7 @@ class MockServices:
         }
         self._directory.mkdir(parents=True, exist_ok=True)
         for name, factory in SERVICES:
-            # Starting a process takes longer than an event loop likes to wait.
+            # Запуск процесса длится дольше, чем циклу событий хочется ждать.
             self._processes.append(
                 await asyncio.to_thread(
                     _spawn, factory, ports[name], environment, self._directory / f"{name}.log"
@@ -99,13 +100,13 @@ class MockServices:
         await self._wait_ready()
 
     async def reset(self) -> None:
-        """Both services as their seed has them, with every fault taken out."""
+        """Оба сервиса в состоянии семени, со всеми снятыми сбоями."""
         for name in self.urls:
             await self._call(name, "DELETE", "/chaos")
             await self._call(name, "POST", "/admin/reset")
 
     async def put(self, fault: Fault) -> None:
-        """A fault into one service, next to those it already holds."""
+        """Сбой в один сервис, рядом с теми, что он уже держит."""
         rule = {
             "target": fault.op,
             "mode": fault.mode,
@@ -118,7 +119,7 @@ class MockServices:
         )
 
     async def faults(self, service: str) -> list[dict[str, Any]]:
-        """The faults a service still holds. A one-shot fault that struck is gone from here."""
+        """Сбои, которые сервис ещё держит. Одноразовый сбой, который сработал, отсюда исчез."""
         answer = await self._call(service, "GET", "/chaos")
         return [dict(rule) for rule in answer.get("rules", [])]
 
@@ -135,7 +136,7 @@ class MockServices:
         if self._own:
             shutil.rmtree(self._directory, ignore_errors=True)
 
-    # --- Internals ---
+    # --- Внутренности ---
 
     async def _wait_ready(self) -> None:
         deadline = time.monotonic() + READY_TIMEOUT_SECONDS
@@ -156,7 +157,7 @@ class MockServices:
         raise ServicesError(f"not ready in {READY_TIMEOUT_SECONDS:.0f} s. {self._said()}")
 
     def _said(self) -> str:
-        """What the services wrote, for when one of them would not start."""
+        """Что написали сервисы — на случай, если один из них не стартовал."""
         lines = []
         for name in self.urls:
             path = self._directory / f"{name}.log"
@@ -185,9 +186,9 @@ class MockServices:
 def _spawn(
     factory: str, port: int, environment: dict[str, str], log: Path
 ) -> subprocess.Popen[bytes]:
-    """One service in a process of its own, writing what it has to say into `log`."""
-    # No console of their own on Windows. The check stands as an `if`: mypy reads it on every
-    # platform, and the attribute exists on Windows only.
+    """Один сервис в собственном процессе, который пишет своё в `log`."""
+    # Без собственной консоли на Windows. Проверка стоит как `if`: mypy
+    # читает её на всех платформах, а атрибут есть только на Windows.
     creationflags = 0
     if sys.platform == "win32":
         creationflags = subprocess.CREATE_NO_WINDOW
@@ -221,6 +222,6 @@ def _free_port() -> int:
 
 
 def _redis_index(url: str | None) -> str:
-    """The Redis the settings name, at the index of the eval run."""
+    """Redis из настроек, на индексе прогона оценки."""
     base = (url or "redis://localhost:6379/0").rsplit("/", 1)[0]
     return f"{base}/{REDIS_INDEX}"

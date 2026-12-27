@@ -1,4 +1,4 @@
-"""The Grafana dashboard: what is on the disk is what the script builds, and Grafana can read it."""
+"""Дашборд Grafana: на диске ровно то, что строит скрипт, и Grafana это читает."""
 
 from __future__ import annotations
 
@@ -25,12 +25,13 @@ def built() -> ModuleType:
 
 
 def panels(dashboard: dict[str, Any]) -> list[dict[str, Any]]:
-    """Every panel a viewer sees, rows aside."""
+    """Каждая панель, которая видна на дашборде, кроме строк."""
     return [panel for panel in dashboard["panels"] if panel["type"] != "row"]
 
 
 def mappings(panel: dict[str, Any]) -> list[Any]:
-    """Every value mapping of a panel, on its defaults and on its overrides."""
+    """Каждое сопоставление значений панели — в её
+    значениях по умолчанию и в её переопределениях."""
     config = panel["fieldConfig"]
     found = [config["defaults"].get("mappings", [])]
     for override in config.get("overrides", []):
@@ -41,7 +42,8 @@ def mappings(panel: dict[str, Any]) -> list[Any]:
 
 
 def test_the_dashboard_on_the_disk_is_the_one_the_script_builds(built: ModuleType) -> None:
-    """The script is not run by `make obs`: a change without a re-run would never reach Grafana."""
+    """Скрипт не запускается командой `make obs`: изменение
+    без повторного запуска никогда не дошло бы до Grafana."""
     on_disk = json.loads(
         (SCRIPT.parents[1] / "infra/grafana/dashboards/support-bot-overview.json").read_text(
             encoding="utf-8"
@@ -52,8 +54,8 @@ def test_the_dashboard_on_the_disk_is_the_one_the_script_builds(built: ModuleTyp
 
 
 def test_every_value_mapping_is_a_list(built: ModuleType) -> None:
-    """Found live: a lone mapping on the table left it saying `refused` where it should say
-    «отказ». Grafana reads a list of mappings; anything else is passed over in silence."""
+    """Один маппинг значений без списка оставляет таблице надпись `refused` там, где должно
+    быть «отказ». Grafana читает список маппингов; всё остальное она молча пропускает."""
     for panel in panels(built.DASHBOARD):
         for mapping in mappings(panel):
             assert isinstance(mapping, list), panel["title"]
@@ -62,8 +64,9 @@ def test_every_value_mapping_is_a_list(built: ModuleType) -> None:
 
 
 def test_bars_numbers_and_tables_read_one_value_per_series(built: ModuleType) -> None:
-    """Found live: a bar chart fed over time called every bar after the year, and a table of
-    a range showed zeros. These three take one value per series, read as a table."""
+    """Столбчатый график с данными по времени называет каждый столбец
+    по году, а таблица диапазона показывает нули. Поэтому эти три
+    типа берут одно значение на серию и читают его как таблицу."""
     for panel in panels(built.DASHBOARD):
         if panel["type"] not in ("barchart", "stat", "table"):
             continue
@@ -93,7 +96,8 @@ def test_panels_sit_inside_the_grid_and_do_not_cover_one_another(built: ModuleTy
 def test_every_value_of_the_counters_has_words_of_its_own_on_the_dashboard(
     built: ModuleType,
 ) -> None:
-    """A value the counters can take and the dashboard cannot name would be shown as it is."""
+    """Значение, которое могут принять счётчики, а
+    дашборд назвать не может, показывалось бы как есть."""
     assert set(built.INTENTS) == set(INTENTS)
     assert set(built.OUTCOMES) == set(OUTCOMES)
     assert set(built.REASONS) == set(REASONS)
@@ -102,8 +106,8 @@ def test_every_value_of_the_counters_has_words_of_its_own_on_the_dashboard(
 def test_the_cost_panels_read_roubles_through_the_rate_the_application_gives(
     built: ModuleType,
 ) -> None:
-    """Found in review: a rate without labels multiplies nothing that carries an `intent`, and
-    such a panel stays blank; a panel left with its dollar unit shows roubles as dollars."""
+    """Запрос курса без меток не умножает ничего, что несёт `intent`, и такая панель
+    остаётся пустой. Панель с долларовой единицей показывает рубли как доллары."""
     costs = [
         panel
         for panel in panels(built.DASHBOARD)
@@ -117,8 +121,8 @@ def test_the_cost_panels_read_roubles_through_the_rate_the_application_gives(
         assert "в долларах" not in panel["description"], panel["title"]
     by_intent = next(panel for panel in costs if panel["type"] == "timeseries")
     assert f"* on() group_left() {built.RUB_PER_USD}" in by_intent["targets"][0]["expr"]
-    # The rate as it last was within a day: an application being restarted must not blank the
-    # cost of the turns before it.
+    # Курс по последнему значению за сутки: перезапущенное
+    # приложение не должно обнулять стоимость ходов до него.
     assert built.RUB_PER_USD.startswith("max(last_over_time(support_rub_per_usd[")
 
 

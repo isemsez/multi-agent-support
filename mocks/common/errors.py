@@ -1,4 +1,4 @@
-"""Error contract shared by both mock services."""
+"""Контракт ошибок, общий для обоих mock-сервисов."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ class ErrorBody(BaseModel):
 
 
 class ServiceError(Exception):
-    """A domain error rendered as `ErrorBody` with an `X-Error-Code` header."""
+    """Ошибка домена, которая отдаётся как `ErrorBody` с заголовком `X-Error-Code`."""
 
     def __init__(self, status_code: int, code: str, message: str) -> None:
         super().__init__(message)

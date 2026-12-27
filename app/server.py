@@ -1,8 +1,8 @@
-"""Start the application: `python -m app.server` (also `make app`).
+"""Запуск приложения: `python -m app.server` (также `make app`).
 
-On Windows, uvicorn runs the Proactor loop by default, and the Postgres driver refuses to work
-on it. uvicorn makes the loop before it loads the application, so the loop it should make is
-handed to it here, by import path.
+В Windows uvicorn по умолчанию запускает цикл Proactor, и драйвер
+Postgres отказывается на нём работать. Поскольку uvicorn создаёт цикл
+до загрузки приложения, нужный цикл передают ему здесь — импортом.
 """
 
 from __future__ import annotations
@@ -14,9 +14,10 @@ import uvicorn
 from app.config import get_settings
 from app.observability.logging import configure_logging
 
-#: Uvicorn needs the application as an import path: it loads it after the loop exists.
+#: Uvicorn нужен путь импорта приложения: приложение загружается, когда цикл уже существует.
 APPLICATION = "app.main:create_app"
-#: The loop uvicorn makes, as an import path: the kind psycopg and Redis can work on.
+#: Цикл, который создаёт uvicorn, в виде пути импорта:
+#: такой, на котором умеют работать psycopg и Redis.
 LOOP = "app.server:new_loop"
 
 
@@ -26,8 +27,8 @@ def new_loop() -> asyncio.AbstractEventLoop:
 
 def main() -> int:
     settings = get_settings()
-    # Logging is configured here, once, and uvicorn is told not to touch it: its own lines
-    # then reach the same formatter as the application's, in the same shape.
+    # Логирование настраивается здесь, один раз, а uvicorn просят его не трогать. Тогда собственные
+    # строки uvicorn попадают к тому же форматтеру, что и строки приложения, и в том же виде.
     configure_logging(settings.log_level, console=settings.log_format == "console")
     uvicorn.run(
         APPLICATION,
@@ -36,7 +37,7 @@ def main() -> int:
         port=settings.app_port,
         log_config=None,
         log_level=settings.log_level.lower(),
-        # Requests are logged by the application, with the route and the time they took.
+        # Запросы пишет в лог само приложение: с маршрутом и временем выполнения.
         access_log=False,
         loop=LOOP,
     )

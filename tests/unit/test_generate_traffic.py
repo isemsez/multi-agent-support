@@ -1,5 +1,5 @@
-"""The made-up dialogues: the same for the same seed, about the customers' own orders, fit for what
-they ask."""
+"""Сгенерированные диалоги: одинаковые при одном семени, о
+заказах самих клиентов, подходящие под то, что они спрашивают."""
 
 from __future__ import annotations
 
@@ -22,8 +22,8 @@ ORDERS: Sequence[dict[str, Any]] = json.loads(generate_traffic.SEED.read_text(en
 
 @pytest.mark.parametrize("family", ["order_status", "refund", "cancel", "faq"])
 def test_what_a_family_says_is_heard_as_that_family_by_the_rules(family: str) -> None:
-    """A dialogue goes where its family goes even without a model — the first live traffic found
-    two openers that did not."""
+    """Диалог попадает в семейство, к которому принадлежит,
+    даже без модели: каждое вступление ведёт в своё семейство."""
     heard = {keyword_intent(opener.format(order="ORD-1001")) for opener in OPENERS[family]}
 
     assert heard == {family}
@@ -47,7 +47,7 @@ def test_the_families_follow_their_share_to_the_whole_dialogue() -> None:
     def shares(count: int) -> dict[str, int]:
         return dict(Counter(dialogue.family for dialogue in generate(count, ORDERS)))
 
-    # 60 dialogues: a quarter about the status, 30 % refunds, 15 % cancellations, a fifth questions.
+    # 60 диалогов: четверть про статус, 30 % возвраты, 15 % отмены, пятая часть — вопросы.
     assert shares(60) == {
         "order_status": 15,
         "refund": 18,
@@ -55,7 +55,7 @@ def test_the_families_follow_their_share_to_the_whole_dialogue() -> None:
         "faq": 12,
         "other": 6,
     }
-    # Seven: the two largest remainders — the status and the rest — get the dialogues left over.
+    # Семь: два наибольших остатка — статус и прочее — забирают оставшиеся диалоги.
     assert shares(7) == {"order_status": 2, "refund": 2, "cancel": 1, "faq": 1, "other": 1}
 
 
@@ -80,7 +80,7 @@ def test_a_refund_comes_with_a_reason_and_a_confirmation_and_a_cancellation_with
     refunds = [d for d in dialogues if d.family == "refund"]
 
     assert all(answer in YES + NO for answer in confirmations)
-    # About one in five is a no: a dialogue where the customer thinks better of it.
+    # Примерно каждый пятый — отказ: диалог, где клиент передумывает.
     assert 0 < sum(answer in NO for answer in confirmations) < len(confirmations)
     assert all(d.answers["reason"] and len(d.answers) == 2 for d in refunds)
     assert all(not d.answers for d in dialogues if d.family in ("order_status", "faq", "other"))

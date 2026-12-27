@@ -1,4 +1,4 @@
-"""The counters of the architecture document, each readable on the registry it was made on."""
+"""Каждый счётчик читается с того реестра, где создан."""
 
 from __future__ import annotations
 
@@ -46,13 +46,13 @@ def test_a_turn_is_counted_with_its_time_to_the_first_visible_answer() -> None:
     assert (
         'support_turns_total{intent="refund",outcome="action_created",variant="stable"} 1.0' in text
     )
-    # Two observations of the one histogram: the first visible answer, and the whole turn.
+    # Два наблюдения одной гистограммы: первый видимый ответ и весь ход.
     first = 'qa_mode="strict",stage="first_visible",variant="stable"}'
     assert f"support_turn_latency_seconds_count{{{first} 1.0" in text
     assert (
         'support_turn_latency_seconds_count{qa_mode="strict",stage="total",variant="stable"} 1.0'
     ) in text
-    # 900 ms is under the one-second bucket, and over the half-second one.
+    # 900 мс меньше бакета в одну секунду и больше бакета в полсекунды.
     assert (
         'support_turn_latency_seconds_bucket{le="1.0",qa_mode="strict",stage="first_visible",'
         'variant="stable"} 1.0' in text
@@ -65,16 +65,16 @@ def test_a_turn_is_counted_with_its_time_to_the_first_visible_answer() -> None:
 
 
 def test_the_process_says_at_what_rate_its_catalogue_was_read() -> None:
-    """The dashboard reads the costs in dollars as roubles through this rate. Only a process
-    that prices by a catalogue is asked for it."""
+    """Дашборд переводит долларовые стоимости в рубли по этому курсу.
+    Спрашивают его только у процесса, который назначает цены по каталогу."""
     assert "support_rub_per_usd 82.7717" in exposition(Metrics(rub_per_usd=82.7717))
     plain = exposition(Metrics()).splitlines()
     assert not any(line.startswith("support_rub_per_usd ") for line in plain)
 
 
 def test_the_buckets_reach_a_turn_as_long_as_a_slow_model_on_a_laptop() -> None:
-    """Found live: a turn of 89 seconds fell into the last bucket, and its p95 read a flat
-    minute. The buckets now reach ten minutes."""
+    """Бакеты доходят до десяти минут. Иначе ход в 89 секунд попал
+    бы в последний бакет, и его p95 показывал бы ровно минуту."""
     obs = Observability(Tracing(None), Metrics())
     obs.turn_finished(
         intent="faq",
@@ -139,8 +139,9 @@ def test_escalations_tool_calls_tokens_and_costs_are_counted_apart() -> None:
 
 
 def test_every_series_is_there_at_zero_before_anything_is_counted() -> None:
-    """Found live: a series first made by an increment is born at one, and `increase()` does not
-    count it. Five turns had gone by, and the dashboard read zero."""
+    """Каждая серия стоит в нуле, прежде чем что-то посчитано.
+    Серия, которую создал первый инкремент, начинается с единицы, и
+    `increase()` её не считает: пять ходов прошли, а дашборд читал ноль."""
     obs = Observability(Tracing(None), Metrics(models=("deepseek-flash",), variants=("stable",)))
     text = exposition(obs.metrics)
 
@@ -156,25 +157,27 @@ def test_every_series_is_there_at_zero_before_anything_is_counted() -> None:
         'support_shadow_diff_total{dimension="latency"} 0.0',
     ):
         assert series in text
-    # Only what is running: no variant and no model that the settings do not name.
+    # Только то, что работает: ни варианта, ни модели, которых настройки не называют.
     assert 'variant="candidate"' not in text
     assert 'model="deepseek-v4-pro"' not in text
 
 
 def test_the_values_of_the_labels_are_those_of_the_domain() -> None:
-    """A value the domain can take and the counters do not know is a series born at one."""
+    """Значение, которое домен допускает, а счётчики
+    не знают, — серия, которая начинается с единицы."""
     assert set(INTENTS) == {*get_args(Intent), "unknown"}
     assert set(OUTCOMES) == set(get_args(Outcome))
     assert set(REASONS) == set(get_args(EscalationReason))
     assert set(ROLES) == set(get_args(ModelRole))
     assert set(REFUSED_CODES) | set(COUNTED_FAILURES) == set(get_args(DomainErrorCode))
-    # A conflict may be either: a request still running is a failure, the rest is a refusal.
+    # Конфликт может быть и сбоем, и отказом: запрос в работе — сбой, остальное — отказ.
     assert set(FAILED_CODES) - {"CONFLICT"} <= set(COUNTED_FAILURES)
     assert set(TOOLS) == {"get_order", "check_eligibility", *get_args(ActionType)}
 
 
 def test_a_registry_holds_the_counters_of_the_bot_and_nothing_else() -> None:
-    """The default registry has whatever the libraries of the process put there; this has not."""
+    """В реестре по умолчанию лежит всё, что положили
+    туда библиотеки процесса; в этом ничего такого нет."""
     ours, theirs = exposition(Metrics()), generate_latest().decode()
 
     assert "support_turns_total" in ours
@@ -201,7 +204,7 @@ def test_off_answers_every_call_and_records_nothing() -> None:
 
 
 async def test_nothing_of_a_replay_counts_as_a_turn_of_the_service() -> None:
-    """Its models are paid for like any other; its turns and tool calls are nobody's."""
+    """Его модели оплачиваются как любые другие; его ходы и вызовы инструментов — ничьи."""
     metrics = Metrics(models=("m",))
     obs = Observability(Tracing(None), metrics, live=False)
 

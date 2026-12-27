@@ -1,4 +1,4 @@
-"""Markdown with YAML front matter, split into chunks that keep their heading path."""
+"""Markdown с YAML front matter, разбитый на чанки, которые сохраняют путь заголовков."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ FRONT_MATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*$", re.MULTILINE)
 
 MAX_WORDS = 450
-# About 15% of a full chunk: the tail of one chunk starts the next one.
+# 13 % полного чанка: хвост одного чанка начинает следующий.
 OVERLAP_WORDS = 60
 
 
@@ -37,7 +37,7 @@ class Chunk:
 
     @property
     def embedding_input(self) -> str:
-        """Headings give the embedding the context the section was written in."""
+        """Заголовки дают эмбеддингу контекст, в котором написан раздел."""
         return "\n".join([*self.heading_path, self.content])
 
 
@@ -66,7 +66,8 @@ def parse_document(raw: str, source_path: str) -> KnowledgeDocument:
 
 
 def split_sections(body: str) -> list[tuple[list[str], str]]:
-    """Return (heading path, text) for every section, including text before the first heading."""
+    """Возвращает (путь заголовков, текст) для каждого
+    раздела, включая текст до первого заголовка."""
     sections: list[tuple[list[str], str]] = []
     stack: list[tuple[int, str]] = []
     current: list[str] = []
@@ -95,8 +96,8 @@ def split_sections(body: str) -> list[tuple[list[str], str]]:
 
 
 def _pack(text: str) -> list[str]:
-    """Split a long section into parts of at most MAX_WORDS, each starting with the tail
-    of the previous one."""
+    """Разбить длинный раздел на части не длиннее
+    MAX_WORDS, каждая начинается с хвоста предыдущей."""
     words = text.split()
     if len(words) <= MAX_WORDS:
         return [text]

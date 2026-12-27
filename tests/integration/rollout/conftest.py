@@ -1,7 +1,7 @@
-"""Releases over real storage: the variants as shipped, flags in Postgres, their cache in Redis.
+"""Релизы поверх настоящего хранилища: варианты как поставляются, флаги в Postgres, их кэш в Redis.
 
-The shadow is built the way the worker builds it, over the storage and the mock services the
-live turns of the harness use, so that a test runs both sides of it.
+Тень собрана так же, как её собирает воркер, — над тем же хранилищем и теми же
+mock-сервисами, что используют живые ходы стенда. Тогда тест прогоняет обе её стороны.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ from tests.integration.orchestrator.conftest import harness as harness
 
 __all__ = ["Harness", "ShadowRig", "flags", "harness", "releases", "shadow"]
 
-#: How long a test waits for the worker to get through the queue before it gives up.
+#: Сколько тест ждёт, пока воркер разберёт очередь, прежде чем сдаться.
 PATIENCE = 20.0
 
 
@@ -50,18 +50,19 @@ def flags(db: Database, redis_client: Redis) -> ReleaseFlags:
 
 @pytest.fixture
 def releases(flags: ReleaseFlags, harness: Harness) -> Releases:
-    """The releases of a running process: every variant checked against what exists."""
+    """Релизы работающего процесса: каждый вариант сверяется с тем, что есть."""
     return Releases(Variants.load(), flags, harness.runtime)
 
 
 @dataclass
 class ShadowRig:
-    """The worker's side of the shadow, and what it lets a test see."""
+    """Часть тени, принадлежащая воркеру, и то, что она даёт тесту увидеть."""
 
     worker: Worker
-    #: The model the replays ask. A fake of its own: the candidate may be made to answer otherwise.
+    #: Модель, к которой обращаются повторы. Подставная и
+    #: отдельная: кандидата можно заставить ответить иначе.
     llm: FakeLlm
-    #: What the tools of the replays asked of the services.
+    #: Что инструменты повторов просили у сервисов.
     requests: list[str]
     reading: Database
     store: SilentStore
@@ -78,16 +79,17 @@ class ShadowRig:
         return await Store(self.harness.db).shadow_backlog()
 
     async def runs(self) -> list[dict[str, Any]]:
-        """The replays in the order they were run."""
+        """Повторные прогоны в том порядке, в каком они шли."""
         return list(reversed(await Store(self.harness.db).shadow_runs()))
 
     async def drain(self) -> int:
-        """Let the worker run until nothing is in line; say how many turns it replayed."""
+        """Дайте воркеру доработать до пустой очереди; вернётся число повторённых ходов."""
         return await drain(self.worker, self.harness.db)
 
 
 async def drain(worker: Worker, db: Database) -> int:
-    """Run the worker until its queue is empty, then stop it and let it finish what is in hand."""
+    """Запустите воркер и дождитесь, когда его очередь
+    опустеет, затем остановите и дайте доделать взятое."""
     stop = asyncio.Event()
     task = asyncio.create_task(worker.run(stop))
     try:
@@ -135,7 +137,7 @@ async def shadow(
         orchestrator = Orchestrator(
             runtime, InMemorySaver(serde=checkpoint_serializer()), namespace=NAMESPACE
         )
-        # As the application does it: every finished customer turn is offered to the queue.
+        # Как делает приложение: каждый законченный ход клиента предлагается очереди.
         harness.runtime.after_turn = ShadowQueue(harness.db, flags).offer
         yield ShadowRig(
             worker=Worker(

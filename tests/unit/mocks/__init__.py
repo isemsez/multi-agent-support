@@ -1,1 +1,1 @@
-"""Unit tests of the mock services."""
+"""Модульные тесты mock-сервисов."""

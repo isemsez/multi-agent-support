@@ -1,1 +1,1 @@
-"""Agents and the fixed texts of the bot."""
+"""Агенты и фиксированные тексты бота."""

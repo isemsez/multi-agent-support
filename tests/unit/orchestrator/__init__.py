@@ -1,1 +1,1 @@
-"""Orchestrator: rules, state and graph."""
+"""Оркестратор: правила, состояние и граф."""

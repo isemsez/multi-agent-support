@@ -1,4 +1,4 @@
-"""Server-sent events, and a turn that runs to its end whatever the connection does."""
+"""События сервера (SSE) и ход, который доводится до конца, что бы ни случилось с соединением."""
 
 from __future__ import annotations
 
@@ -17,7 +17,8 @@ from app.orchestrator.events import Event
 
 log = structlog.get_logger(__name__)
 
-#: With nothing to send for this long, the wire gets a comment so proxies keep the line open.
+#: Если столько времени нечего отправить, в поток уходит
+#: комментарий, чтобы прокси держали соединение открытым.
 HEARTBEAT_SECONDS = 15.0
 
 
@@ -28,12 +29,13 @@ def _jsonable(value: Any) -> Any:
 
 
 def sse(event: str, data: Any) -> str:
-    """One event as the wire carries it."""
+    """Одно событие в том виде, как оно идёт в сеть."""
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, default=_jsonable)}\n\n"
 
 
 def wire_event(event: Event) -> Iterator[str]:
-    """One event as the client reads it: each source of a message gets an event of its own first."""
+    """Одно событие в том виде, как его читает клиент: каждый
+    источник сообщения сначала получает собственное событие."""
     if event.type == "message":
         for citation in event.data.get("citations", []):
             yield sse("citation", citation)
@@ -41,10 +43,10 @@ def wire_event(event: Event) -> Iterator[str]:
 
 
 class TurnStream:
-    """Pumps a turn in a task of its own and queues the events for one reader.
+    """Прокачивает ход в отдельной задаче и складывает события в очередь для одного читателя.
 
-    The reader may go away, as a browser does when its connection drops. The turn is not the
-    reader's: it runs to the end, so the state and the history are left whole.
+    Читатель может уйти, как браузер при обрыве соединения. Ход не принадлежит
+    читателю: он доходит до конца, поэтому состояние и история остаются целыми.
     """
 
     def __init__(self, events: AsyncIterator[Event]) -> None:
@@ -60,7 +62,8 @@ class TurnStream:
                 if self._reading:
                     self._queue.put_nowait(event)
         except Exception:
-            # Something threw outside the graph. It is logged, and the reader is told plainly.
+            # Что-то бросило исключение вне графа. Это
+            # попадает в лог, и читателю говорят об этом прямо.
             log.exception("turn.failed", reader_present=self._reading)
             if self._reading:
                 self._queue.put_nowait(
@@ -72,13 +75,14 @@ class TurnStream:
                 self._queue.put_nowait(None)
 
     def detach(self) -> None:
-        """The reader is gone. The turn goes on; its events are dropped."""
+        """Читатель ушёл. Ход продолжается; его события отбрасываются."""
         self._reading = False
         while not self._queue.empty():
             self._queue.get_nowait()
 
     async def read(self) -> AsyncIterator[Event | None]:
-        """The events in order; `None` when nothing came for a while; ends after the last one."""
+        """События по порядку; `None`, если долго ничего не
+        приходило; заканчивается после последнего события."""
         while True:
             try:
                 item = await asyncio.wait_for(self._queue.get(), HEARTBEAT_SECONDS)

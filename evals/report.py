@@ -1,8 +1,8 @@
-"""The report of one run, in Russian, for the one who reads it without having made the run.
+"""Отчёт об одном прогоне на русском — для того, кто его читает, не делая прогона сам.
 
-Every figure comes with what it rests on: how many cases, and the interval that number allows.
-A goal that was not reached is said so in one mark; a goal that could not be measured — no
-judge, no model, too few cases — is said so too, and is never drawn as met.
+Каждая цифра идёт с тем, на чём стоит: сколько кейсов и какой интервал допускает это число.
+О недостигнутой цели говорит одна отметка. Цель, которую не удалось измерить, — нет судьи,
+нет модели, слишком мало кейсов, — помечается так же и никогда не рисуется как достигнутая.
 """
 
 from __future__ import annotations
@@ -10,13 +10,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-#: From the task statement, section 17.
 CASES_GOAL = 0.70
 ESCALATION_GOAL = 0.85
 SURVIVED_GOAL = 0.95
 GROUNDEDNESS_GOAL = 0.90
 FIRST_VISIBLE_GOAL_MS = 5000
-#: The arm every other one is compared with on price: the large model behind every role.
+#: Рука, с которой все прочие сравниваются по цене: большая модель за каждой ролью.
 LARGE_ALWAYS = "large-always"
 
 FAMILY = {
@@ -84,8 +83,8 @@ UNMEASURED = "—"
 
 
 def pct(value: float) -> str:
-    """A share as it is written in Russian: a space before the sign. Never `100 %` while a case
-    is wanting, and never `0 %` while one has passed."""
+    """Доля, как её пишут по-русски: пробел перед знаком. Никогда `100 %`,
+    пока есть непройденный кейс, и никогда `0 %`, пока хоть один прошёл."""
     shown = f"{value:.0%}"
     if (shown == "100%" and value < 1) or (shown == "0%" and value > 0):
         shown = f"{value:.1%}"
@@ -93,7 +92,7 @@ def pct(value: float) -> str:
 
 
 def percent(figure: dict[str, Any]) -> str:
-    """`87 % (87 из 100)`; `— (0 из 0)` where there is nothing to take a share of."""
+    """`87 % (87 из 100)`; `— (0 из 0)`, когда долю не из чего брать."""
     if not figure.get("of"):
         return f"— (0 из {figure.get('of', 0)})"
     return f"{pct(figure['share'])} ({figure['passed']} из {figure['of']})"
@@ -107,7 +106,7 @@ def interval(figure: dict[str, Any]) -> str:
 
 
 def counted(number: int, one: str, few: str, many: str) -> str:
-    """A number with its noun, as Russian counts: `1 ход`, `2 хода`, `5 ходов`, `21 ход`."""
+    """Число с существительным, как считает русский: `1 ход`, `2 хода`, `5 ходов`, `21 ход`."""
     if number % 10 == 1 and number % 100 != 11:
         form = one
     elif 2 <= number % 10 <= 4 and not 12 <= number % 100 <= 14:
@@ -118,7 +117,7 @@ def counted(number: int, one: str, few: str, many: str) -> str:
 
 
 def span(figure: dict[str, Any], key: str) -> str:
-    """A number of a spread, in milliseconds with the digits grouped; `—` where there is none."""
+    """Число из разброса, в миллисекундах, цифры собраны по разрядам; `—`, если числа нет."""
     value = figure.get(key)
     if value is None:
         return "—"
@@ -419,7 +418,7 @@ def _escalation(figures: dict[str, Any]) -> list[str]:
 
 
 def kappa_text(review: dict[str, Any]) -> str:
-    """Cohen's kappa in words; where it is not defined — all verdicts of one kind — said so."""
+    """Каппа Коэна словами; если она не определена — все вердикты одного рода, — об этом сказано."""
     kappa = review.get("kappa")
     if kappa is None:
         return "κ не определён — вердикты однородны"
@@ -469,7 +468,8 @@ def _failures(results: Sequence[dict[str, Any]]) -> list[str]:
 
 
 def passed(result: dict[str, Any]) -> bool:
-    """A case as it was written to the file: passed where nothing went wrong and nothing failed."""
+    """Кейс в том виде, как записан в файл: пройден,
+    если ничего не пошло не так и ничего не провалилось."""
     return result.get("error") is None and all(
         check["passed"] is not False for check in result["checks"]
     )

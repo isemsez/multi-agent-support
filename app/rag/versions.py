@@ -1,4 +1,4 @@
-"""Index versions: one active version per document; rollback switches to the previous one."""
+"""Версии индекса: одна активная версия на документ; откат переключает на предыдущую."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from app.state.models import RagChunk, RagDocument, RagIndexVersion
 
 
 class IndexVersionError(Exception):
-    """The requested version operation is impossible; `code` names why."""
+    """Запрошенная операция с версией невозможна; `code` называет причину."""
 
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
@@ -21,7 +21,8 @@ class IndexVersionError(Exception):
 
 
 async def activate(session: AsyncSession, doc_id: str, version: str, *, by: str) -> None:
-    """Make `version` the only active one. The partial unique index enforces "only one"."""
+    """Сделать `version` единственной активной. Частичный
+    уникальный индекс обеспечивает правило «только одна»."""
     target = await session.get(RagIndexVersion, (doc_id, version))
     if target is None:
         raise IndexVersionError("NOT_INDEXED", f"{doc_id} v{version} is not indexed")
@@ -40,7 +41,7 @@ async def activate(session: AsyncSession, doc_id: str, version: str, *, by: str)
 
 
 async def rollback(session: AsyncSession, doc_id: str, *, by: str) -> str:
-    """Activate the version that was active before the current one. Returns its version."""
+    """Активировать версию, которая была активна до текущей. Возвращает её номер версии."""
     rows = (
         (await session.execute(select(RagIndexVersion).where(RagIndexVersion.doc_id == doc_id)))
         .scalars()
@@ -51,7 +52,8 @@ async def rollback(session: AsyncSession, doc_id: str, *, by: str) -> str:
         raise IndexVersionError("NOTHING_TO_ROLL_BACK", f"{doc_id} has no other indexed version")
 
     def recency(row: RagIndexVersion) -> tuple[bool, datetime, tuple[int, ...]]:
-        # Most recently active first; never-active versions last, newest number first.
+        # Сначала активированные недавно; версии, которые никогда
+        # не активировались, — в конце, по убыванию номера.
         activated = row.activated_at or datetime.min.replace(tzinfo=UTC)
         number = tuple(int(part) for part in row.version.split(".") if part.isdigit())
         return (row.activated_at is not None, activated, number)
@@ -62,7 +64,8 @@ async def rollback(session: AsyncSession, doc_id: str, *, by: str) -> str:
 
 
 async def index_status(session: AsyncSession) -> list[dict[str, Any]]:
-    """One row per indexed version: active or not, chunk count, activation time and actor."""
+    """Одна строка на проиндексированную версию: активна или
+    нет, число чанков, время активации и кто активировал."""
     chunk_count = func.count(RagChunk.chunk_id).label("chunks")
     stmt = (
         select(

@@ -1,4 +1,4 @@
-"""What the cleanup says of a run: as much as was there, and how to make it go."""
+"""Что очистка говорит о прогоне: сколько чего было и как это убрать."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ ERASED = Erased(
 
 
 def said(text: str) -> list[str]:
-    """The lines as they read, without the padding that lines the numbers up."""
+    """Строки как они читаются, без пробелов, которыми выровнены числа."""
     return [" ".join(line.split()) for line in text.splitlines()]
 
 

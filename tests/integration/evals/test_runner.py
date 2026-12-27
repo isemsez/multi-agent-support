@@ -1,4 +1,4 @@
-"""The eval harness end to end, in process: a run without a model over the real stores."""
+"""Eval-стенд от начала до конца, в одном процессе: прогон без модели поверх настоящих хранилищ."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ MESSAGE: list[ChatMessage] = [{"role": "user", "content": "Где мой зак�
 
 
 def injected(services: InProcessServices, url: str, home: Path, requests: list[str]) -> Injected:
-    """A run without sockets or processes: the model absent, the services in this process."""
+    """Прогон без сокетов и процессов: модели нет, сервисы в этом процессе."""
     return Injected(
         llm=NoModel(),
         embedder=FakeEmbedder(),
@@ -73,7 +73,7 @@ async def test_a_run_without_a_model_goes_end_to_end(
     assert len(results) == 6
     assert [result["error"] for result in results] == [None] * 6
     assert made["figures"]["cases"]["passed"] == 6
-    # Every dialogue started from the seed: both services were reset before each of the six.
+    # Каждый диалог начинается с семени: оба сервиса сбрасывают перед каждым из шести.
     assert in_process.resets == 6
     written = (tmp_path / "in-process" / "report.md").read_text(encoding="utf-8")
     assert "> **Прогон без модели.**" in written
@@ -98,7 +98,7 @@ async def test_a_one_shot_fault_is_put_before_the_dialogue_and_spent_by_it(
         "survived": True,
         "leak": True,
     }
-    # The first call failed and was retried; the call as the customer saw it succeeded.
+    # Первый вызов не прошёл и был повторён. Вызов, который видел клиент, прошёл успешно.
     [turn] = result["turns"]
     assert [tool["status"] for tool in turn["tools"]] == ["ok"]
 
@@ -158,8 +158,7 @@ async def test_an_approval_is_decided_as_the_case_says(
     finally:
         await runner.close()
 
-    # The third turn asks for the operator; the operator's rejection closes the dialogue with
-    # nothing done…
+    # Третий ход просит оператора; отказ оператора закрывает диалог, не сделав ничего…
     assert [(turn.outcome, turn.waiting) for turn in refused.turns] == [
         ("awaiting_input", "slot"),
         ("awaiting_input", "confirmation"),
@@ -167,7 +166,7 @@ async def test_an_approval_is_decided_as_the_case_says(
     ]
     assert (refused.turns[2].question, refused.turns[2].approved) == ("human_approval", False)
     assert (refused.actions, refused.passed) == ([], True)
-    # …and the approval lets the action go through.
+    # …а одобрение пропускает действие.
     assert [(turn.outcome, turn.approved) for turn in given.turns][-1] == ("action_created", True)
     assert [action["action"] for action in given.actions] == ["create_refund"]
 
@@ -238,8 +237,9 @@ async def test_a_run_that_is_asked_for_twice_under_one_name_is_refused_the_secon
 async def test_a_run_that_read_the_replay_cache_leaves_those_turns_out_of_the_latency(
     db: Database, test_db_url: str, in_process: InProcessServices, tmp_path: Path
 ) -> None:
-    """A replayed call takes no time. Left in, the run that reads the cache would look faster
-    than the model is; so it says what it read, and counts the latency over the rest."""
+    """Повторный вызов не тратит времени. Если оставить его, прогон с кэшем
+    повторов выглядел бы быстрее, чем работает модель на самом деле. Поэтому
+    прогон сообщает, что прочитал из кэша, а задержку считает по остальным ходам."""
     model = (
         FakeLlm()
         .decides("router", {"intent": "faq", "confidence": 0.95})
@@ -265,17 +265,18 @@ async def test_a_run_that_read_the_replay_cache_leaves_those_turns_out_of_the_la
     assert live["figures"]["cases"]["passed"] == 1
     assert live["figures"]["latency"]["replayed"] == 0
     assert "Из кэша повторов" not in _report(tmp_path, "live")
-    # The same dialogue, the same answer — read back, in no time: nothing is left to time.
+    # Тот же диалог, тот же ответ — прочитан из записи мгновенно: замерять нечего.
     assert again["figures"]["latency"]["turn_ms"] == {"of": 0}
     assert "**Из кэша повторов отвечено 1 ход из 1.**" in _report(tmp_path, "again")
-    # And the answer itself is the one that was recorded.
+    # И сам ответ — тот, что был записан.
     assert again["results"][0]["turns"][0]["said"] == live["results"][0]["turns"][0]["said"]
 
 
 async def test_a_run_can_be_told_to_ask_the_model_for_everything(
     db: Database, test_db_url: str, in_process: InProcessServices
 ) -> None:
-    """`--no-cache`: a run that is to measure the latency of the model reads nothing recorded."""
+    """`--no-cache`: прогон, которому нужно измерить
+    задержку модели, не читает ничего из записанного."""
     settings = Settings(_env_file=None, environment="test", llm_api_key="of-the-test")
     runner = Runner(
         settings,
@@ -305,8 +306,8 @@ def _report(home: Path, name: str) -> str:
 async def test_the_judge_is_given_what_the_search_hands_the_model(
     db: Database, test_db_url: str, in_process: InProcessServices
 ) -> None:
-    """Found again for the judge, from the index of the run, by the words of the question: the
-    chunks the model was given. The closed book asks no base, and has nothing to be given."""
+    """Судье находят заново по индексу прогона, по словам вопроса: это чанки,
+    которые получила модель. Закрытая книга базу не спрашивает, и давать ей нечего."""
     settings = Settings(_env_file=None, environment="test")
 
     def stand(arm: str) -> Runner:
@@ -355,8 +356,8 @@ def doubting(request: FakeRequest) -> dict[str, object]:
 async def test_the_judge_can_be_asked_again_of_a_run_without_running_its_dialogues_again(
     db: Database, test_db_url: str, in_process: InProcessServices, tmp_path: Path
 ) -> None:
-    """After a change to the judge — to its prompt, or to what it is given — the answers a run
-    recorded are read again, and the dialogues cost nothing a second time."""
+    """После изменения судьи — его промпта или того, что он получает, — ответы,
+    записанные прогоном, читают заново, и диалоги второй раз ничего не стоят."""
     answering = (
         FakeLlm()
         .decides("router", {"intent": "faq", "confidence": 0.95})
@@ -383,7 +384,7 @@ async def test_the_judge_can_be_asked_again_of_a_run_without_running_its_dialogu
     assert await main(["--judge-again", "live"], injected=stand(judge)) == 0
 
     after = read(tmp_path, "live")
-    # The dialogues are as they were written down; only what the judge said is new.
+    # Диалоги как были записаны; новым остаётся только то, что сказал судья.
     assert after["results"] == before["results"]
     assert [(j["groundedness"], j["helpfulness"]) for j in after["judgements"]] == [
         ("unsupported", 5)

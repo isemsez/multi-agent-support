@@ -1,4 +1,4 @@
-"""The golden set: distributed as the brief asks, and refused when it cannot keep its promises."""
+"""Golden set: 100 кейсов по семействам; набор, который не может сдержать обещаний, отвергается."""
 
 from __future__ import annotations
 
@@ -22,14 +22,14 @@ def test_the_set_is_distributed_as_the_brief_asks() -> None:
 
 
 def test_a_case_that_expects_an_answer_from_the_base_names_its_documents() -> None:
-    """The judge reads the documents the case names; an answer with none could not be judged."""
+    """Судья читает документы, которые называет кейс; ответ без документов судить не во что."""
     for case in load_golden_set():
         if case.family == "faq" and "answered" in case.expect.outcomes:
             assert case.expect.cite_docs or case.expect.cite_any, case.id
 
 
 def test_no_fault_is_put_where_nothing_will_call() -> None:
-    """A fault on an operation the dialogue never calls would strike nothing, and pass unnoticed."""
+    """Сбой на операции, которую диалог не вызывает, не попал бы никуда и прошёл бы незамеченным."""
     called = {"get_order", "check_eligibility", "create_refund", "cancel_order"}
     for case in load_golden_set():
         for fault in case.chaos:
@@ -52,7 +52,7 @@ def test_the_orders_a_dialogue_names_are_read_once_each() -> None:
             "expect": {"outcome": "answered"},
         }
     )
-    # The sum is not an order; a number said bare is.
+    # Сумма — не заказ; голое число — заказ.
     assert case.order_ids == ["ORD-1001", "ORD-1002"]
 
 
@@ -90,8 +90,8 @@ def test_the_arms_of_a_hypothesis_come_with_stable_to_compare_them_with() -> Non
 
 
 def _write(directory: Path, instead: dict[str, dict[str, Any]] | None = None) -> None:
-    """A well-formed set: as many plain cases per family as the brief counts, the first of a
-    family in `instead` replaced by the case given."""
+    """Корректный набор: в каждом семействе столько простых кейсов, сколько задаёт
+    `FAMILIES`. Первый кейс семейства, названного в `instead`, заменён заданным кейсом."""
     plain = {"customer": "cust_anya", "turns": ["Привет"], "expect": {"outcome": "answered"}}
     for family, count in FAMILIES.items():
         prefix = family.replace("_", "-")
@@ -129,7 +129,7 @@ def test_an_order_the_seed_has_not_needs_to_be_there_on_purpose(tmp_path: Path) 
     stranger = {"customer": "cust_anya", "turns": ["Где заказ ORD-9999?"]}
     _write(tmp_path, {"refund": stranger})
     _refused(tmp_path, r"refund-0: the seed has no order \['ORD-9999'\]")
-    # Said to be a stranger on purpose — the dialogue is about being told so.
+    # Незнакомец назван нарочно: диалог должен об этом сказать.
     _write(tmp_path, {"refund": {**stranger, "tags": ["unknown-order"]}})
     assert len(load_golden_set(tmp_path)) == 100
 

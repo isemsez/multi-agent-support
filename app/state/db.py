@@ -1,4 +1,4 @@
-"""Async engine, declarative base and session factory."""
+"""Асинхронный движок, декларативная база и фабрика сессий."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase
 
-# Stable constraint names, so that migrations and Alembic autogenerate stay readable.
+# Стабильные имена ограничений, чтобы миграции и автогенерация Alembic оставались читаемыми.
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_label)s",
     "uq": "uq_%(table_name)s_%(column_0_name)s",
@@ -39,7 +39,7 @@ class Base(DeclarativeBase):
 
 
 class Database:
-    """Owns the engine and hands out sessions."""
+    """Владеет движком и раздаёт сессии."""
 
     def __init__(self, engine: AsyncEngine) -> None:
         self.engine = engine
@@ -49,8 +49,8 @@ class Database:
     def connect(
         cls, url: str, *, pool_size: int = 5, max_overflow: int = 2, read_only: bool = False
     ) -> Database:
-        """`read_only`: Postgres itself refuses every write on these connections, whatever asks
-        for one. A shadow replay reads through them and cannot change a row by mistake."""
+        """`read_only`: сам Postgres отвергает любую запись на этих соединениях, кто бы её ни
+        запросил. Повторный прогон тени читает через них и не может изменить строку по ошибке."""
         engine = create_async_engine(
             url,
             pool_size=pool_size,

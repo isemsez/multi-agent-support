@@ -1,4 +1,4 @@
-"""The admin routes of the rollout: what an operator may see and change through the token."""
+"""Admin-маршруты механизма внедрения: что оператор может видеть и менять через токен."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ DOCUMENTS = {"delivery_policy", "faq", "refund_policy", "support_scripts"}
 
 @pytest.fixture
 async def rollout(api: Api) -> Api:
-    """The API of a process built with the rollout: releases, the canary, the queue, chaos."""
+    """API процесса, собранного с механизмом внедрения: релизы, canary, очередь, сбои."""
     harness = api.harness
     assert api.context.redis is not None
     flags = ReleaseFlags(harness.db, FlagCache(api.context.redis))
@@ -113,7 +113,7 @@ async def test_a_flag_that_could_not_run_a_turn_is_refused_and_nothing_is_writte
         assert refused.status_code == 422, (key, value, refused.text)
         assert refused.json()["error"]["code"] == "flag_refused"
         assert refused.json()["error"]["message"].startswith("Изменение не применено: ")
-    # A flag is an object; what is not one is not even read.
+    # Флаг — это объект; всё прочее даже не читается.
     assert (await send(rollout, "PUT", "/admin/flags/candidate", [1])).status_code == 422
 
     state = await get(rollout, "/admin/rollout")
@@ -177,7 +177,7 @@ async def test_versions_show_every_prompt_its_versions_and_who_pins_it(rollout: 
         "knowledge.groundedness",
         "router.classify",
     }
-    # The stable variant pins every prompt; the candidate asks for the answer of version 2.
+    # Стабильный вариант закрепляет каждый промпт; кандидат просит ответ версии 2.
     assert prompts["knowledge.answer"] == {
         "id": "knowledge.answer",
         "versions": [1, 2],
@@ -186,7 +186,7 @@ async def test_versions_show_every_prompt_its_versions_and_who_pins_it(rollout: 
         "pinned_by": "variant",
         "pins": {"candidate": 2, "stable": 1},
     }
-    # A prompt the candidate does not name: it runs at its latest version there.
+    # Промпт, которого кандидат не называет: там он работает на последней версии.
     assert (
         prompts["router.classify"]["pins"]["candidate"],
         prompts["router.classify"]["active"],
@@ -194,7 +194,7 @@ async def test_versions_show_every_prompt_its_versions_and_who_pins_it(rollout: 
         None,
         1,
     )
-    # The closed book of an experiment: no variant names it, so nothing pins it.
+    # Закрытая книга эксперимента: ни один вариант её не называет, поэтому ничего её не закрепляет.
     bare = prompts["knowledge.answer_bare"]
     assert (bare["versions"], bare["pinned_by"], bare["pins"]) == (
         [1],
@@ -205,11 +205,12 @@ async def test_versions_show_every_prompt_its_versions_and_who_pins_it(rollout: 
     candidate = next(row for row in versions["variants"] if row["name"] == "candidate")
     assert candidate["human_approval_required"] is True
 
-    # The knowledge base as shipped: the policy of refunds in its second version, the first kept.
+    # База знаний в том виде, как поставляется: политика
+    # возвратов во второй версии, первая сохранена.
     refunds = [row for row in versions["index"] if row["doc_id"] == "refund_policy"]
     assert [(row["version"], row["is_active"]) for row in refunds] == [("1", False), ("2", True)]
 
-    # A prompt moved by the flag: the flag pins it now, and that is what is served.
+    # Промпт, версию которого поменял флаг: теперь его закрепляет флаг, и работает именно он.
     await send(rollout, "PUT", "/admin/flags/prompts", {"knowledge.answer": 2})
 
     moved = {prompt["id"]: prompt for prompt in (await get(rollout, "/admin/versions"))["prompts"]}
@@ -239,8 +240,8 @@ async def test_the_shadow_shows_its_switch_its_queue_and_what_came_of_the_replay
     first = await store.claim_shadow()
     second = await store.claim_shadow()
     assert first is not None and second is not None
-    # As the worker would have it: the first replay differs in what it came to, and the one
-    # after it is not compared, because the shadow dialogue no longer waits where live did.
+    # Как сделал бы воркер. Первый повтор отличается итогом, а следующий не
+    # сравнивается: теневой диалог больше не ждёт там, где ждал живой ход.
     live = TurnDone.model_validate(first.input)
     compared = ShadowTurn(
         result="compared",
@@ -275,10 +276,10 @@ async def test_the_shadow_shows_its_switch_its_queue_and_what_came_of_the_replay
         "differing": 1,
         "dimensions": {"outcome": 1, "cost": 1},
     }
-    assert [run["turn_no"] for run in shown["runs"]] == [2, 1]  # the latest first
+    assert [run["turn_no"] for run in shown["runs"]] == [2, 1]  # сначала последние
     assert shown["runs"][1]["live"]["variant"] == "stable"
     assert shown["runs"][1]["diff"]["outcome"]["shadow"]["outcome"] == "escalated"
-    # The record keeps dollars; the console reads roubles next to them.
+    # В записи хранятся доллары; интерфейс оператора показывает рядом рубли.
     assert shown["runs"][1]["diff"]["cost"] == {
         "live": 0.001,
         "shadow": 0.002,
@@ -294,7 +295,7 @@ async def test_the_knowledge_base_is_read_again_from_the_repository(rollout: Api
 
     assert response.status_code == 200, response.text
     reindex = response.json()
-    # Nothing in the repository changed: every document is where the index has it.
+    # В репозитории ничего не изменилось: каждый документ там, где его держит индекс.
     assert {report["status"] for report in reindex["documents"]} == {"unchanged"}
     assert {row["doc_id"] for row in reindex["index"]} == DOCUMENTS
 
@@ -315,7 +316,7 @@ async def test_faults_are_injected_into_the_services_and_taken_out_again(rollout
     rollout.harness.orders_chaos.report_to(lambda mode, target: fired.append((mode, target)))
     routes(rollout.harness.llm, "order_status")
 
-    # One failure of one read: retried at once, and the customer notices nothing.
+    # Один сбой одного чтения: сразу повтор, и клиент ничего не замечает.
     once = {
         "target": "get_order",
         "mode": "error",
@@ -331,22 +332,22 @@ async def test_faults_are_injected_into_the_services_and_taken_out_again(rollout
     retried = await rollout.send(conversation, "Где заказ ORD-1001?")
     assert sse_events(retried, "message")[-1]["text"].startswith("Заказ ORD-1001 доставлен")
     assert fired == [("error", "get_order")]
-    # It fired as many times as asked, and removed itself.
+    # Сбой сработал столько раз, сколько задано, и самоустранился.
     assert (await get(rollout, "/admin/chaos"))["services"]["orders"]["rules"] == []
 
-    # A fault that stays: the read fails for good, and the customer is asked what to do.
+    # Сбой навсегда: чтение не проходит совсем, и клиента спрашивают, что делать.
     always = once | {"times": 0}
     await send(rollout, "PUT", "/admin/chaos", {"service": "orders", "rules": [always]})
     other = await rollout.create()
     stuck = await rollout.send(other, "Где заказ ORD-1001?")
     assert sse_events(stuck, "question")[-1]["kind"] == "failure_choice"
-    assert fired == [("error", "get_order")] * 4  # once, then every attempt of the second turn
+    assert fired == [("error", "get_order")] * 4  # один раз, затем каждая попытка второго хода
 
     cleared = await send(rollout, "DELETE", "/admin/chaos/orders")
     assert cleared.status_code == 200
     assert cleared.json()["services"]["orders"] == {"rules": [], "available": True}
 
-    # The other service is reached the same way.
+    # До второго сервиса сбой добирается так же.
     refund = always | {"target": "create_refund"}
     put = await send(rollout, "PUT", "/admin/chaos", {"service": "refunds", "rules": [refund]})
     assert put.json()["services"]["refunds"]["rules"] == [refund]
@@ -390,7 +391,7 @@ async def test_a_service_that_is_away_is_said_to_be_so(rollout: Api) -> None:
     assert away["error"].startswith("Сервис возвратов не отвечает: ConnectError")
     refused = await send(rollout, "PUT", "/admin/chaos", {"service": "refunds", "rules": []})
     assert refused.status_code == 503
-    # The service that is there is still reached.
+    # Сервис, который на месте, по-прежнему отвечает.
     reached = await send(rollout, "PUT", "/admin/chaos", {"service": "orders", "rules": []})
     assert reached.status_code == 200
 
@@ -411,7 +412,8 @@ async def test_without_a_token_the_services_are_not_asked(rollout: Api) -> None:
 
 
 async def test_the_routes_are_not_there_without_the_rollout(api: Api) -> None:
-    """A process built without the rollout, as tests build one, says so instead of failing."""
+    """Процесс, собранный без механизма внедрения, —
+    так собирают тесты, — не падает, а говорит об этом."""
     for path in ("/admin/rollout", "/admin/versions", "/admin/shadow", "/admin/chaos"):
         response = await api.client.get(path, headers=ADMIN)
 

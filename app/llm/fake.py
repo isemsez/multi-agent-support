@@ -1,4 +1,4 @@
-"""A scripted stand-in for the model: deterministic answers for tests and offline demos."""
+"""Подставная модель по сценарию: детерминированные ответы для тестов и офлайн-демонстраций."""
 
 from __future__ import annotations
 
@@ -34,24 +34,26 @@ T = TypeVar("T", bound=BaseModel)
 
 
 class FakeLlmUnscripted(AssertionError):
-    """A test reached a model call nobody scripted: never mistaken for a model failure."""
+    """Тест дошёл до вызова модели, для которого нет
+    сценария: такое никогда не принимают за сбой модели."""
 
 
 @dataclass(frozen=True, slots=True)
 class FakeRequest:
-    """What the fake sees of a call."""
+    """Что подставная модель видит в вызове."""
 
     role: ModelRole
     prompt_id: str | None
     messages: tuple[ChatMessage, ...]
-    #: Every user turn joined; keyword rules match against it.
+    #: Тексты всех ходов клиента, соединённые вместе; с
+    #: ними сопоставляются правила по ключевым словам.
     text: str
     schema_name: str
     json_mode: bool
 
 
 Matcher = Callable[[str], bool]
-#: Receives the request and answers with text, a JSON-ready object or a model instance.
+#: Получает запрос и отвечает текстом, объектом, готовым к JSON, или экземпляром модели.
 Responder = Callable[[FakeRequest], Any]
 Answer = str | dict[str, Any] | BaseModel
 
@@ -60,19 +62,20 @@ Answer = str | dict[str, Any] | BaseModel
 class _Rule:
     matches: Matcher
     respond: Responder
-    #: None means the rule never runs out.
+    #: None значит, что правило никогда не кончается.
     remaining: int | None
     hits: int = 0
 
 
 class FakeLlm(LlmClient):
-    """Answers from scripts registered per role. An unscripted call fails the test loudly."""
+    """Ответы из сценариев, зарегистрированных по ролям. Вызов без сценария громко роняет тест."""
 
     provider = "fake"
 
     def __init__(self, *, latency_ms: int = 0) -> None:
         self.latency_ms = latency_ms
-        #: When set, `structured` goes through the real repair loop over `complete` in JSON mode.
+        #: Если включено, `structured` идёт через настоящий
+        #: цикл починки поверх `complete` в режиме JSON.
         self.raw_structured = False
         self.calls: list[LlmCallRecord] = []
         self.requests: list[FakeRequest] = []
@@ -89,7 +92,8 @@ class FakeLlm(LlmClient):
         when: str | Sequence[str] | Matcher | None = None,
         times: int | None = None,
     ) -> Self:
-        """The next call with this role whose user text matches `when` gets this answer."""
+        """Следующий вызов с этой ролью, текст клиента
+        которого совпадает с `when`, получает этот ответ."""
         rule = _Rule(_matcher(when), answer if callable(answer) else _constant(answer), times)
         self._rules.setdefault(role, []).append(rule)
         return self
@@ -101,12 +105,14 @@ class FakeLlm(LlmClient):
         return self.on(role, decision, **options)
 
     def fail(self, role: ModelRole, error: Exception, *, calls: int = 1) -> Self:
-        """Raise `error` from the next `calls` calls with this role; scripts stay untouched."""
+        """Бросить `error` на следующих `calls` вызовах
+        с этой ролью; сценарии остаются нетронутыми."""
         self._failures.setdefault(role, deque()).extend([error] * calls)
         return self
 
     def break_stream(self, role: ModelRole, *, after: int = 0) -> Self:
-        """Stop the next stream of this role after `after` chunks, as a dropped connection does."""
+        """Оборвать следующий поток этой роли после
+        `after` кусков, как это делает обрыв соединения."""
         self._stream_breaks.setdefault(role, deque()).append(after)
         return self
 
@@ -117,8 +123,8 @@ class FakeLlm(LlmClient):
         return self._models.get(role) or ModelSpec(self.provider, f"{self.provider}-{role}")
 
     def bound(self, models: Mapping[ModelRole, ModelSpec]) -> Self:
-        """A copy with other models behind the given roles. It answers from the same scripts
-        and records into the same lists, so a test keeps reading one fake."""
+        """Копия с другими моделями за указанными ролями. Она отвечает по тем же сценариям
+        и записывает в те же списки, поэтому тест читает одну и ту же подставную модель."""
         clone = copy.copy(self)
         clone._models = {**self._models, **models}
         return clone
@@ -272,7 +278,7 @@ class FakeLlm(LlmClient):
             streamed=streamed,
         )
         self.calls.append(record)
-        # The trace of the turn gets what the model saw and said; the list of calls does not.
+        # Трейс хода получает то, что модель видела и говорила; список вызовов — нет.
         report(replace(record, input_text=transcript(request.messages), output_text=result.text))
         return result
 

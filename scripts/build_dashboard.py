@@ -1,6 +1,6 @@
-"""Builds infra/grafana/dashboards/support-bot-overview.json: «Support bot — overview».
+"""Строит infra/grafana/dashboards/support-bot-overview.json: «Support bot — overview».
 
-Run once when the dashboard changes:  uv run python scripts/build_dashboard.py
+Запустите один раз, когда меняется дашборд: uv run python scripts/build_dashboard.py
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ OUTCOMES = {
     "blocked": "заблокировано",
     "fallback": "сбой хода",
 }
-#: The same words the operator reads in the console for the same reason.
+#: Те же слова, что оператор читает в интерфейсе оператора, и по той же причине.
 REASONS = {
     "USER_REQUESTED": "клиент попросил человека",
     "UNCLEAR_REQUEST": "запрос не распознан дважды",
@@ -70,9 +70,9 @@ def query(
     instant: bool = False,
     table: bool = False,
 ) -> dict[str, Any]:
-    """Over time, or `instant`: one value per series, as a bar, a number or a table row is.
+    """Во времени или `instant`: одно значение на ряд — как у полосы, числа или строки таблицы.
 
-    `table` reads the labels as columns instead of packing them into the name of a series.
+    `table` читает метки как столбцы, а не упаковывает их в имя ряда.
     """
     return {
         "refId": ref,
@@ -143,7 +143,7 @@ def stat(
     defaults: dict[str, Any] = {
         "unit": unit,
         "decimals": extra.pop("decimals", 2),
-        # Nothing to read a share of: a dash says so, where a number is expected.
+        # Считать не из чего: там, где ждут число, стоит прочерк.
         "noValue": "—",
         "thresholds": {"mode": "absolute", "steps": [{"color": "text", "value": None}]},
     }
@@ -187,7 +187,7 @@ def series(
         },
     }
     if soft_max is not None:
-        # The axis reads its soft limits under `custom`; on the field itself nothing reads them.
+        # Ось берёт свои мягкие пределы в `custom`; на самом поле их никто не читает.
         defaults["custom"]["axisSoftMax"] = soft_max
     defaults.update(field)
     return panel(
@@ -211,10 +211,10 @@ def bars(
     *,
     by: str,
 ) -> dict[str, Any]:
-    """A bar for each value of the label `by`.
+    """Полоса на каждое значение метки `by`.
 
-    The query is read as a table, one row per value. Read as a time series, the chart takes the
-    time of the value for its category, and every bar is called after the year.
+    Запрос читается как таблица, по строке на значение. Прочитанный как временной
+    ряд, график берёт время значения за категорию, и каждая полоса названа по году.
     """
     return panel(
         "barchart",
@@ -225,7 +225,7 @@ def bars(
             "unit": "short",
             "decimals": 0,
             "min": 0,
-            # Without a turn in the window the axis would reach a hundred for bars of zero.
+            # Без хода в окне ось дотянулась бы до сотни при полосах нулевой высоты.
             "custom": {"axisSoftMax": 1},
             "mappings": [mapping(labels, colored=True)],
         },
@@ -235,7 +235,7 @@ def bars(
             "showValue": "auto",
             "xTickLabelRotation": 0,
             "barWidth": 0.7,
-            # The axis names the bars; a legend would say it once more.
+            # Ось и так называет полосы; легенда сказала бы это ещё раз.
             "legend": {"displayMode": "list", "placement": "bottom", "showLegend": False},
             "tooltip": {"mode": "single", "sort": "none"},
         },
@@ -243,7 +243,7 @@ def bars(
 
 
 def quantile(q: float, stage: str, window: str, by: str = "") -> str:
-    """Latency quantile of the turns; `by` splits it, as by variant."""
+    """Квантиль задержки ходов; `by` делит его, например по варианту."""
     group = f"by ({by + ', ' if by else ''}le)"
     return (
         f"histogram_quantile({q}, sum {group} "
@@ -252,16 +252,16 @@ def quantile(q: float, stage: str, window: str, by: str = "") -> str:
 
 
 def ratio(part: str, whole: str, window: str) -> str:
-    """The share of `part` in `whole` over the window, both read as totals."""
+    """Доля `part` в `whole` за окно; обе части читаются как итоговые суммы."""
     return f"sum(increase({part}[{window}])) / sum(increase({whole}[{window}]))"
 
 
 RANGE = "$__range"
 RATE = "$__rate_interval"
-#: The application says at what rate its price catalogue was read, in roubles for a dollar. The
-#: cost counters stay in dollars; the cost panels read them in roubles through this. The last rate
-#: said within a day: a series outlives its target by five minutes only, and an application that is
-#: being restarted must not blank the cost of the turns before it.
+#: Приложение сообщает, по какому курсу — в рублях за доллар — прочитан его каталог цен.
+#: Счётчики стоимости остаются в долларах; панели стоимости читают их в рублях через эту
+#: величину. Берётся последний курс за сутки: ряд живёт дольше своей цели лишь на пять минут.
+#: Перезапускаемое приложение не должно обнулять стоимость ходов, сделанных до перезапуска.
 RUB_PER_USD = "max(last_over_time(support_rub_per_usd[1d]))"
 
 PANELS: list[dict[str, Any]] = []
@@ -301,7 +301,7 @@ place(
 
 # --- Шесть цифр: по одной за выбранный период ---
 def ladder(*steps: tuple[str, float | None]) -> dict[str, Any]:
-    """The colours of a number: each step is a colour and where it begins (`None` for always)."""
+    """Цвета числа: каждый шаг — это цвет и точка, где он начинается (`None` — всегда)."""
     return {
         "thresholds": {
             "mode": "absolute",
@@ -393,7 +393,7 @@ place(
     bars(
         "Причины передачи оператору",
         f"sort_desc(sum by (reason) (increase(support_escalations_total[{RANGE}])))",
-        # Wide enough for the longest reason to be read whole.
+        # Ширины хватает, чтобы самая длинная причина читалась целиком.
         line(Y_ROW, 0, 12, 8),
         REASONS,
         by="reason",
@@ -401,10 +401,10 @@ place(
     panel(
         "table",
         "Что ответили сервисы",
-        # `error`: the call did not work. `refused`: the service answered "no" to a request
-        # it understood, as for an order that is not there.
+        # `error`: вызов не сработал. `refused`: сервис ответил «нет»
+        # на понятный ему запрос, например на заказ, которого нет.
         [
-            # Only what did happen: the series exist at zero for every code there can be.
+            # Только то, что случилось: для каждого возможного кода ряд существует и в нуле.
             query(
                 "sum by (status, tool, error_code) "
                 f'(increase(support_tool_calls_total{{status!="ok"}}[{RANGE}])) > 0',
@@ -412,17 +412,17 @@ place(
                 table=True,
             )
         ],
-        # Four columns read whole only in half the row.
+        # Четыре столбца читаются целиком только в половине ряда.
         line(Y_ROW, 12, 12, 8),
         defaults={"unit": "short", "decimals": 0},
         overrides=[
             {
-                # The name the column has after the table is organised below.
+                # Имя, которое столбец получает после преобразования таблицы ниже.
                 "matcher": {"id": "byName", "options": "Итог"},
                 "properties": [
                     {
                         "id": "mappings",
-                        # A list of mappings, as on any other panel.
+                        # Список сопоставлений, как на любой другой панели.
                         "value": [
                             {
                                 "type": "value",
@@ -476,7 +476,7 @@ place(
         [
             query(
                 f"sum by (intent) (rate(support_turn_cost_usd_total[{RATE}])) * 60 "
-                # One rate for every series of the left side, whatever its intent.
+                # Один курс на каждый ряд левой стороны, каков бы ни был его intent.
                 f"* on() group_left() {RUB_PER_USD}",
                 "{{intent}}",
             )
@@ -484,8 +484,8 @@ place(
         line(Y_ROW, 12, 6, 8),
         "currencyRUB",
         min=0,
-        # Without a turn the axis reached a hundred roubles; a rouble a minute is the least
-        # worth a tick.
+        # Без хода ось дотянулась бы до сотни рублей;
+        # рубль в минуту — наименьшее, что стоит деления.
         soft_max=1,
     ),
     bars(
@@ -497,7 +497,7 @@ place(
     ),
 )
 
-# --- Варианты и shadow ---
+# --- Варианты и тень ---
 place(row("Варианты и shadow", Y))
 Y_ROW = Y
 place(
@@ -574,7 +574,7 @@ place(
         "s",
         min=0,
     ),
-    # A service answering "no" is not here: only calls that did not work.
+    # Сервис, ответивший «нет», здесь не показывается: только вызовы, которые не сработали.
     series(
         "Доля неудавшихся вызовов",
         [

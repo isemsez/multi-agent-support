@@ -1,4 +1,4 @@
-"""Process-level runtime helpers."""
+"""Помощники уровня процесса: цикл событий и запуск асинхронного кода."""
 
 from __future__ import annotations
 
@@ -9,11 +9,11 @@ from typing import Any
 
 
 def selector_loop_factory() -> asyncio.AbstractEventLoop:
-    """Event loop that works for every dependency on every platform.
+    """Цикл событий, который подходит каждой зависимости на каждой платформе.
 
-    On Windows the default Proactor loop is incompatible with psycopg's async driver, so anything
-    that starts its own loop (migrations, scripts, tests) uses this factory. The server cannot use
-    it, because uvicorn makes its own loop: `app.server` tells uvicorn which loop to make.
+    В Windows цикл Proactor по умолчанию несовместим с асинхронным драйвером psycopg. Поэтому
+    всё, что заводит собственный цикл (миграции, скрипты, тесты), использует эту фабрику. Сервер
+    так не может: uvicorn делает свой цикл, и `app.server` говорит ему, какой цикл создавать.
     """
     if sys.platform == "win32":
         return asyncio.WindowsSelectorEventLoopPolicy().new_event_loop()
@@ -21,5 +21,5 @@ def selector_loop_factory() -> asyncio.AbstractEventLoop:
 
 
 def run_async[T](coroutine: Coroutine[Any, Any, T]) -> T:
-    """`asyncio.run` on a loop that the database driver can use."""
+    """`asyncio.run` на цикле, который может использовать драйвер базы данных."""
     return asyncio.run(coroutine, loop_factory=selector_loop_factory)

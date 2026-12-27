@@ -1,1 +1,1 @@
-"""An OpenAI-compatible endpoint answering from a script."""
+"""Совместимый с OpenAI эндпоинт, отвечающий по скрипту."""

@@ -1,7 +1,8 @@
-"""Invariant I1: an irreversible action runs only with consent to that very action, on the
-customer's own order, with the operator's approval when the variant demands it.
+"""Инвариант I1: необратимое действие выполняется только с согласием именно на это действие,
+только для заказа самого клиента и с одобрением оператора, когда вариант этого требует.
 
-The check is code, not a line in a prompt. The executor calls `authorize` right before the tool.
+Проверка — это код, а не строчка в промпте. Исполнитель
+вызывает `authorize` прямо перед инструментом.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ Refusal = Literal[
 
 FINGERPRINT_LENGTH = 16
 
-#: Actions the customer must approve and that change something in the services.
+#: Действия, которые клиент должен подтвердить и которые меняют что-то в сервисах.
 IRREVERSIBLE_ACTIONS = ("create_refund", "cancel_order")
 READ_ONLY_TOOLS = ("orders.get_order", "refunds.check_eligibility")
 
@@ -37,25 +38,25 @@ class ActionRefused(Exception):
 
 
 class Pending(Protocol):
-    """What the executor is about to run."""
+    """Что исполнитель собирается выполнить."""
 
     action: str
     order_id: str
     reason: str | None
     amount: float | None
     currency: str | None
-    #: Written when the action was prepared. The check reads the fields, not this.
+    #: Записывается в момент подготовки действия. Проверка читает поля, а не его.
     fingerprint: str
     idempotency_key: str
 
 
 @dataclass(frozen=True, slots=True)
 class Proof:
-    """What the scenario established before the executor asked for permission."""
+    """Что сценарий установил к моменту, когда исполнитель запросил разрешение."""
 
     decision: str | None
     confirmed_fingerprint: str | None
-    #: The order the service returned in this scenario, and the customer it named as its owner.
+    #: Заказ, который сервис вернул в этом сценарии, и клиент, названный его владельцем.
     order_id_read: str | None = None
     order_owner: str | None = None
     approval_status: str | None = None
@@ -71,7 +72,8 @@ def fingerprint(
     currency: str | None = None,
     reason: str | None = None,
 ) -> str:
-    """Changes with every field of the action: another amount, reason or order needs new consent."""
+    """Меняется от каждого поля действия: другая
+    сумма, причина или заказ требуют нового согласия."""
     canonical = "|".join(
         [
             action,
@@ -94,11 +96,11 @@ def authorize(
     approval_required: bool = False,
     clock: Callable[[], datetime] | None = None,
 ) -> None:
-    """Raise `ActionRefused` unless every condition of invariant I1 holds."""
+    """Бросает `ActionRefused`, если не выполнено хотя бы одно условие инварианта I1."""
     if proof.decision != "confirm":
         raise ActionRefused("NOT_CONFIRMED")
-    # The fingerprint is read off the action as it stands now: the stored one may be older
-    # than the fields next to it.
+    # Отпечаток снимается с действия в его нынешнем виде:
+    # сохранённый может оказаться старее полей рядом с ним.
     current = fingerprint(
         pending.action,
         pending.order_id,

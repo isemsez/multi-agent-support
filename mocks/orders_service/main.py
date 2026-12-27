@@ -1,4 +1,4 @@
-"""orders-service: order lookup and cancellation."""
+"""orders-service: поиск заказов и отмена."""
 
 from __future__ import annotations
 

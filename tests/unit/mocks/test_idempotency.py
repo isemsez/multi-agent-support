@@ -1,4 +1,4 @@
-"""Idempotency store: replay, conflicts, refusals."""
+"""Хранилище идемпотентности: повторы, конфликты, отказы."""
 
 from __future__ import annotations
 

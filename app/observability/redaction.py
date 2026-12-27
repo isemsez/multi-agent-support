@@ -1,4 +1,5 @@
-"""What may leave the process for a trace or a log: personal data masked, long values cut."""
+"""Что может покинуть процесс и попасть в трейс или лог:
+персональные данные маскируются, длинные значения обрезаются."""
 
 from __future__ import annotations
 
@@ -11,27 +12,28 @@ from opentelemetry.util.types import AttributeValue
 
 from app.guardrails.pii import redact
 
-#: Characters of text that a trace or a log line carries at most.
+#: Максимум символов текста, который несёт трейс или строка лога.
 TEXT_LIMIT = 2000
-#: The same for what is read for its end too: a prompt with history, a stack trace.
+#: То же для текста, который читают и с конца: промпт с историей, трейсбек.
 LONG_TEXT_LIMIT = 4 * TEXT_LIMIT
-#: Items of a list that a trace carries at most.
+#: Максимум элементов списка, который несёт трейс.
 LIST_LIMIT = 50
 
 _IDENTIFIER = re.compile(r"(?:^|[._])(?:id|ids)$")
 
 
 def is_identifier(key: str) -> bool:
-    """A key that names an identifier of the system: a conversation, a trace, a request.
+    """Ключ, который называет идентификатор в системе: диалога, трейса, запроса.
 
-    The digits and dashes of a UUID can read as a card number. An identifier is not personal
-    data, and a line that cannot be found by its ids is a line that cannot be used.
+    Цифры и дефисы UUID можно прочитать как номер карты. Идентификатор — не персональные
+    данные: строку, которую нельзя найти по её идентификаторам, нельзя и использовать.
     """
     return _IDENTIFIER.search(key) is not None
 
 
 def safe(value: Any, limit: int = TEXT_LIMIT) -> Any:
-    """The value with every string redacted and cut. The shape stays, so that a log reads well."""
+    """Значение, в котором каждая строка очищена от персональных
+    данных и обрезана. Структура сохраняется, чтобы лог хорошо читался."""
     if isinstance(value, str):
         return redact(value).text[:limit]
     if isinstance(value, Mapping):
@@ -45,7 +47,8 @@ def safe(value: Any, limit: int = TEXT_LIMIT) -> Any:
 
 
 def attribute(key: str, value: Any, limit: int = TEXT_LIMIT) -> AttributeValue:
-    """A value as OpenTelemetry takes it: text, number or bool, or a list of those."""
+    """Значение в том виде, какой принимает OpenTelemetry:
+    текст, число или bool, либо список таких."""
     if is_identifier(key):
         return str(value) if not isinstance(value, bool | int | float | str) else value
     if isinstance(value, Mapping):

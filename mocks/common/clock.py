@@ -1,4 +1,5 @@
-"""Clock with an override, so eligibility windows can be frozen for tests and demos."""
+"""Часы с переопределением, чтобы окна права на
+возврат можно было замораживать для тестов и демо."""
 
 from __future__ import annotations
 
@@ -11,7 +12,8 @@ class Clock:
 
     @classmethod
     def from_iso(cls, value: str | None) -> Clock:
-        """Accept a full timestamp or a date (taken as midnight UTC). None means the real clock."""
+        """Принимает полную метку времени или дату (дата
+        считается полуночью UTC). None — настоящие часы."""
         if not value:
             return cls()
         parsed = datetime.fromisoformat(value)

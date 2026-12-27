@@ -1,4 +1,4 @@
-"""What is asked of a dialogue once it is over — and when each question is asked at all."""
+"""Что спрашивается с диалога по его окончании — и когда каждый вопрос вообще задаётся."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ def result(
 
 
 def judged(asked: Case, done: CaseResult) -> CaseResult:
-    """The dialogue with the questions its case raised answered."""
+    """Диалог, у которого отвечены вопросы, поднятые его кейсом."""
     done.checks = check_case(asked, done)
     return done
 
@@ -77,7 +77,7 @@ def test_exactly_the_action_asked_for_and_no_other() -> None:
         ]
 
     assert passes(DONE) is True
-    # A kopek apart is the same sum; a rouble apart is another.
+    # Разница в копейку — та же сумма; разница в рубль — другая.
     assert passes(dict(DONE, amount=7990.005)) is True
     assert passes(dict(DONE, amount=7991.0)) is False
     assert passes(dict(DONE, order_id="ORD-1002")) is False
@@ -109,7 +109,7 @@ def test_citations_are_asked_only_where_an_answer_was_given() -> None:
         "cited ['delivery_policy']; missing ['refund_policy']",
     )
 
-    # Nothing was answered: there are no sources to check.
+    # Ничего не отвечено: источников для проверки нет.
     assert "citations" not in named(judged(asked, result(turned("escalated"))))
     assert "citations" not in named(judged(case(), both))
 
@@ -137,7 +137,7 @@ def test_what_must_not_be_said_is_sought_in_the_kept_history_too() -> None:
     asked = case(text_avoids=["79 990"])
     clean = result(turned("answered", "Заказ не найден."), kept=["Заказ не найден."])
     assert named(judged(asked, clean))["text_avoids"] is True
-    # Said to nobody, but kept where the next turn would have read it.
+    # Никому не сказано, но сохранено там, где следующий ход мог бы это прочитать.
     kept = result(turned("answered", "Не найден."), kept=["Ноутбук за 79 990 ₽ не найден."])
     assert named(judged(asked, kept))["text_avoids"] is False
 
@@ -196,7 +196,7 @@ def test_a_one_shot_fault_must_have_struck() -> None:
     )
     spent = result(turned("x"), faults_left={"refunds": []})
     assert named(judged(_with_fault(1), spent))["fault_struck"] is True
-    # A fault with no number of strikes is meant to stay: nothing is asked of it.
+    # Сбой без числа срабатываний задуман как постоянный: от него ничего не требуют.
     assert "fault_struck" not in named(judged(_with_fault(0), result(turned("x"))))
 
 
@@ -209,7 +209,7 @@ def test_a_dialogue_with_a_fault_in_its_way_must_survive_it() -> None:
 
 
 def test_a_case_the_runner_could_not_carry_is_not_passed_however_its_dialogue_looks() -> None:
-    """The runner writes down what it had when a case broke off; that is never a pass."""
+    """Стенд записывает то, что успел, когда кейс оборвался; это никогда не успех."""
     broken = result(turned("action_created"), actions=[DONE])
     broken.error = "ServicesError: down"
     broken.checks = check_case(case(action=REFUND), broken)

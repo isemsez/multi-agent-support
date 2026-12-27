@@ -4,45 +4,45 @@
         test test-all lint format check eval eval-dry eval-h1 eval-h2 eval-h3 eval-compare eval-review traffic replay \
         rollback cleanup clean seed
 
-# The three services of the observability overlay, and the whole project: base file and overlay.
+# Три сервиса overlay-файла наблюдаемости и весь проект: базовый файл и overlay.
 OBS := phoenix prometheus grafana
 OBS_FILES := -f docker-compose.yml -f docker-compose.observability.yml
-# Everything in containers (`make demo`), and the same for stopping: with every file named, no
-# service of another mode is left out as an orphan.
+# Всё в контейнерах (`make demo`), и то же для остановки: когда
+# названы все файлы, ни один сервис другого режима не остаётся сиротой.
 DEMO_FILES := $(OBS_FILES) -f docker-compose.demo.yml
 COMPOSE := docker compose $(DEMO_FILES)
 DEMO := PROMETHEUS_CONFIG=prometheus-demo.yml $(COMPOSE)
 
 help:
-	@echo "install     install dependencies"
-	@echo "infra       start Postgres and Redis (docker)"
-	@echo "infra-down  stop everything, the demo included, keeping what it stored"
-	@echo "infra-reset stop everything and drop all data, the observability stack included"
-	@echo "obs         start Phoenix, Prometheus and Grafana (docker)"
-	@echo "obs-down    stop those three, keeping what they stored"
-	@echo "migrate     create the database schema"
-	@echo "ingest      build the RAG index from data/knowledge"
-	@echo "pricing     read the router's prices into config/pricing.yaml"
-	@echo "mocks       start the two mock services"
-	@echo "app         start the app on http://127.0.0.1:8000"
-	@echo "shadow      start the shadow worker: live turns replayed on the candidate (port 8003)"
-	@echo "dev         infra check, mocks, app and shadow worker in one command; dev ARGS=--no-shadow"
-	@echo "demo        everything in containers except Ollama; needs .env.demo (copy .env.demo.example)"
-	@echo "demo-token  the admin token of this run; demo-logs what app and worker write"
-	@echo "demo-down   stop the app, the worker and the mock services; the rest keeps running"
-	@echo "demo-seed   the same inside the demo: return its mock services to their seed"
-	@echo "test        unit tests; test-all adds integration and contract"
-	@echo "seed        return the mock services to their seed (orders, refunds, no faults); needs them running"
-	@echo "lint        ruff check and format check; check adds mypy"
-	@echo "eval        run the golden set on real models: eval ARGS=\"--arm no-rag --tag faq\""
-	@echo "eval-dry    the same without a model, on the cases the keyword rules carry"
-	@echo "eval-h1..3  the arms of one hypothesis, stable first; eval-compare first=<run> second=<run>"
-	@echo "eval-review the sample a person checks: eval-review run=<run> [read=1]"
-	@echo "traffic     write made-up dialogues: traffic ARGS=\"--count 60\""
-	@echo "replay      send dialogues to the running app: replay ARGS=\"--family refund --limit 10\""
-	@echo "rollback    take a release back: rollback target=prompts|index|variant to=<value>"
-	@echo "cleanup     what has been kept too long: says what would go; cleanup ARGS=--apply erases"
-	@echo "clean       drop the Redis caches; clean ARGS=--answers adds the answers of the models"
+	@echo "install     поставить зависимости"
+	@echo "infra       запустить Postgres и Redis (docker)"
+	@echo "infra-down  остановить всё, включая demo; данные остаются"
+	@echo "infra-reset остановить всё и стереть все данные, включая стек наблюдаемости"
+	@echo "obs         запустить Phoenix, Prometheus и Grafana (docker)"
+	@echo "obs-down    остановить эти три сервиса; данные остаются"
+	@echo "migrate     создать схему базы"
+	@echo "ingest      собрать индекс базы знаний из data/knowledge"
+	@echo "pricing     прочитать цены роутера в config/pricing.yaml"
+	@echo "mocks       запустить два mock-сервиса"
+	@echo "app         запустить приложение на http://127.0.0.1:8000"
+	@echo "shadow      запустить воркер тени: повторяет живые ходы на кандидате (порт 8003)"
+	@echo "dev         одной командой: проверить инфраструктуру и запустить mock-сервисы, приложение и воркер тени; dev ARGS=--no-shadow"
+	@echo "demo        всё в контейнерах, кроме Ollama; нужен .env.demo (копия .env.demo.example)"
+	@echo "demo-token  токен этого запуска для входа в интерфейс оператора; demo-logs — что пишут приложение и воркер"
+	@echo "demo-down   остановить приложение, воркер и mock-сервисы; остальное работает"
+	@echo "demo-seed   вернуть mock-сервисы demo к семени"
+	@echo "test        unit-тесты; test-all добавляет интеграционные и контрактные"
+	@echo "seed        вернуть mock-сервисы к семени (заказы, возвраты, без сбоев); они должны быть запущены"
+	@echo "lint        ruff check и проверка форматирования; check добавляет mypy"
+	@echo "eval        прогнать golden set на настоящих моделях: eval ARGS=\"--arm no-rag --tag faq\""
+	@echo "eval-dry    то же без модели, на кейсах с тегом rules"
+	@echo "eval-h1..3  руки одной гипотезы, сначала stable; eval-compare first=<прогон> second=<прогон>"
+	@echo "eval-review выборка для проверки человеком: eval-review run=<прогон> [read=1]"
+	@echo "traffic     написать выдуманные диалоги: traffic ARGS=\"--count 60\""
+	@echo "replay      отправить диалоги работающему приложению: replay ARGS=\"--family refund --limit 10\""
+	@echo "rollback    откатить релиз: rollback target=prompts|index|variant to=<значение>"
+	@echo "cleanup     что хранится слишком долго: показывает, что будет удалено; cleanup ARGS=--apply удаляет"
+	@echo "clean       стереть кэши в Redis; с clean ARGS=--answers — ещё и ответы моделей"
 
 install:
 	uv sync --frozen
@@ -53,8 +53,8 @@ infra:
 infra-down:
 	$(COMPOSE) down --remove-orphans
 
-# With every file named. A stopped container of the overlay outlives `down -v` of the base file,
-# and cannot be started again on the network that went with it.
+# Здесь тоже названы все файлы. Остановленный контейнер overlay переживёт `down -v`
+# базового файла и не сможет запуститься снова в сети, которая ушла вместе с ним.
 infra-reset:
 	$(COMPOSE) down -v --remove-orphans
 
@@ -88,34 +88,34 @@ shadow:
 dev:
 	uv run python scripts/dev.py $(ARGS)
 
-# The mock services keep what the dialogues did — in data/mock, from one start to the next.
-# This takes them back to data/seed and takes every fault out.
+# Mock-сервисы хранят то, что сделали диалоги, — в data/mock, от
+# запуска к запуску. Это возвращает их к data/seed и снимает все сбои.
 seed:
 	uv run python scripts/reset_seed.py
 
-# Ollama stays on the host and must listen on all of its interfaces: OLLAMA_HOST=0.0.0.0
+# Ollama остаётся на хосте и должна слушать все свои интерфейсы: OLLAMA_HOST=0.0.0.0
 demo:
-	@test -f .env.demo || { echo "copy .env.demo.example to .env.demo first"; exit 2; }
+	@test -f .env.demo || { echo "сначала скопируйте .env.demo.example в .env.demo"; exit 2; }
 	@$(DEMO) up -d --build --wait --wait-timeout 300 || { \
-		echo "Not everything came up. What was written:"; \
-		echo "  make demo-logs   and   $(COMPOSE) logs --tail 40 migrate"; exit 1; }
-	@echo "  chat        http://127.0.0.1:8000"
-	@echo "  console     http://127.0.0.1:8000/admin  — the token of this run: make demo-token"
-	@echo "  traces      http://127.0.0.1:6006   dashboards http://127.0.0.1:3000   metrics http://127.0.0.1:9090"
+		echo "Поднялось не всё. Логи:"; \
+		echo "  make demo-logs   и   $(COMPOSE) logs --tail 40 migrate"; exit 1; }
+	@echo "  диалог                 http://127.0.0.1:8000"
+	@echo "  интерфейс оператора    http://127.0.0.1:8000/admin  — токен этого запуска: make demo-token"
+	@echo "  трейсы                 http://127.0.0.1:6006   дашборды http://127.0.0.1:3000   метрики http://127.0.0.1:9090"
 
 demo-logs:
 	$(DEMO) logs -f --tail 40 app shadow
 
-# The application makes a token at every start when none is set, and prints it to its console.
+# Приложение создаёт токен при каждом запуске, если он не задан, и печатает его в свою консоль.
 demo-token:
 	@$(COMPOSE) logs app | grep ADMIN_TOKEN= | tail -1
 
-# Only what the demo file adds: Postgres, Redis and the observability stack stay as they were.
+# Только то, что добавляет demo-файл: Postgres, Redis и стек наблюдаемости остаются как были.
 demo-down:
 	docker compose -f docker-compose.yml -f docker-compose.demo.yml rm -sf app shadow orders-service refunds-service migrate
 
-# Run inside the application's container, through docker/seed.sh: only there the mock services
-# are reachable, and the script reads the token the demo made for all of them.
+# Запускается внутри контейнера приложения, через docker/seed.sh: только там
+# доступны mock-сервисы, и скрипт читает токен, который демо создало для них всех.
 demo-seed:
 	docker compose -f docker-compose.yml -f docker-compose.demo.yml exec -T app sh docker/seed.sh
 
@@ -135,16 +135,16 @@ format:
 check: lint
 	uv run mypy
 
-# ARGS go to the runner as they are: make eval ARGS="--arm no-rag --tag faq"
+# ARGS передаются стенду как есть: `make eval ARGS="--arm no-rag --tag faq"`
 eval:
 	uv run python -m evals.runner $(ARGS)
 
-# Without a model, over the cases the keyword rules carry: is the harness itself sound.
-# No key, no cost; needs Postgres, Redis and Ollama.
+# Без модели и по кейсам с тегом rules: так проверяется сам стенд.
+# Без ключа и без затрат; нужны Postgres, Redis и Ollama.
 eval-dry:
 	uv run python -m evals.runner --no-model --tag rules $(ARGS)
 
-# The arms of one hypothesis, `stable` first, to be compared two by two afterwards.
+# Руки одной гипотезы, сначала `stable`; потом их сравнивают попарно.
 eval-h1:
 	uv run python -m evals.runner --arm stable
 	uv run python -m evals.runner --arm no-rag
@@ -158,29 +158,30 @@ eval-h3:
 	uv run python -m evals.runner --arm stable
 	uv run python -m evals.runner --arm vector
 
-# Two runs under evals/out, over the cases they both ran.
+# Два прогона в evals/out, по кейсам, которые были в обоих.
 eval-compare:
-	@test -n "$(first)" -a -n "$(second)" || { echo "usage: make eval-compare first=<run> second=<run>"; exit 2; }
+	@test -n "$(first)" -a -n "$(second)" || { echo "Использование: make eval-compare first=<прогон> second=<прогон>"; exit 2; }
 	uv run python -m evals.compare "$(first)" "$(second)"
 
-# The sample for a person to check; read=1 reads back what was filled in.
+# Выборка для проверки человеком; read=1 читает обратно то, что заполнено.
 eval-review:
-	@test -n "$(run)" || { echo "usage: make eval-review run=<run> [read=1]"; exit 2; }
+	@test -n "$(run)" || { echo "Использование: make eval-review run=<прогон> [read=1]"; exit 2; }
 	uv run python -m evals.review "$(run)" $(if $(read),--read)
 
-# ARGS go to the script as they are: make replay ARGS="--family refund --limit 10"
+# ARGS передаются скрипту как есть: `make replay ARGS="--family refund --limit 10"`
 replay:
 	uv run python scripts/replay.py $(ARGS)
 
 traffic:
 	uv run python scripts/generate_traffic.py $(ARGS)
 
-# Works whether the application runs or not. by=<name> and reason=<text> go into the journal.
+# Работает независимо от того, запущено приложение или
+# нет. by=<name> и reason=<text> попадают в журнал.
 rollback:
-	@test -n "$(target)" -a -n "$(to)" || { echo "usage: make rollback target=prompts|index|variant to=<value>"; exit 2; }
+	@test -n "$(target)" -a -n "$(to)" || { echo "Использование: make rollback target=prompts|index|variant to=<значение>"; exit 2; }
 	uv run python scripts/rollback.py --target "$(target)" --to "$(to)" $(if $(by),--by "$(by)") $(if $(reason),--reason "$(reason)")
 
-# Says what would go. To erase it: make cleanup ARGS=--apply
+# Сообщает, что было бы удалено. Чтобы стереть: make cleanup ARGS=--apply
 cleanup:
 	uv run python scripts/cleanup.py $(ARGS)
 

@@ -1,1 +1,1 @@
-"""Retrieval-augmented knowledge: corpus ingestion, versioned index, hybrid search."""
+"""Знания, дополненные поиском: загрузка корпуса, версионированный индекс, гибридный поиск."""

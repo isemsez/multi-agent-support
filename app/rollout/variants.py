@@ -1,4 +1,4 @@
-"""Release variants: config/variants.yaml, read once and checked against what exists."""
+"""Варианты релиза: config/variants.yaml, читается один раз и сверяется с тем, что существует."""
 
 from __future__ import annotations
 
@@ -14,16 +14,16 @@ from app.orchestrator.runtime import ReleaseError, Runtime
 from app.orchestrator.state import QaMode, Release
 
 VARIANTS_PATH = Path(__file__).resolve().parents[2] / "config" / "variants.yaml"
-#: Always there: where a dialogue of a rolled-back variant goes.
+#: Есть всегда: куда уходит диалог варианта после отката.
 STABLE = "stable"
 
 
 class VariantsError(Exception):
-    """The file of variants cannot be used as it is."""
+    """Файл вариантов нельзя использовать в том виде, как он есть."""
 
 
 class Variant(BaseModel):
-    """What a variant fixes for a conversation. The fields are those of the release."""
+    """Что вариант закрепляет за диалогом. Поля — те же, что у релиза."""
 
     prompts: dict[str, int] = Field(default_factory=dict)
     models: dict[ModelRole, ModelAlias] = Field(default_factory=dict)
@@ -60,10 +60,10 @@ class Variants:
         return self._variants.get(name)
 
     def release(self, name: str, *, prompts: Mapping[str, int] | None = None) -> Release:
-        """The release a conversation runs on under this variant.
+        """Релиз, на котором диалог работает под этим вариантом.
 
-        `prompts` pins versions of its own: the active ones of the stable variant, which a
-        rollback of the prompts moves.
+        `prompts` закрепляет свои собственные версии: активные
+        версии стабильного варианта, которые двигает откат промптов.
         """
         variant = self._variants.get(name)
         if variant is None:
@@ -73,7 +73,7 @@ class Variants:
         return Release(variant=name, **fields)
 
     def check(self, runtime: Runtime) -> None:
-        """Every variant must be able to run a turn. The runtime builds its agents and names
-        what is missing; better now than in the first dialogue that gets the variant."""
+        """Каждый вариант должен уметь провести ход. Runtime собирает его агентов и называет
+        недостающее; лучше узнать сейчас, чем в первом диалоге, получившем этот вариант."""
         for name in self.names():
             runtime.agents(self.release(name))

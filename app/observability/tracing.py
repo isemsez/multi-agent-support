@@ -1,7 +1,7 @@
-"""Spans with OpenInference semantics: a trace per turn, a span per node, model call, tool call.
+"""Спаны с семантикой OpenInference: трейс на ход, спан на узел, вызов модели, вызов инструмента.
 
-Enabled only when the settings say so: an exporter that points at nothing costs time and noise.
-Every value that enters a span goes through the redactor first.
+Включается, только когда настройки того требуют: экспортёр в никуда тратит время и
+добавляет шума. Каждое значение, попадающее в спан, сперва проходит через редуктор.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from app.observability.redaction import LONG_TEXT_LIMIT, TEXT_LIMIT, attribute, 
 INSTRUMENTATION = "support-bot"
 PACKAGE = "multi-agent-support"
 
-#: Characters of a stack trace, or of what a model was asked and answered, that a span carries.
+#: Сколько символов трейсбека или того, что спросили у модели и что она ответила, несёт спан.
 STACK_LIMIT = LONG_TEXT_LIMIT
 LLM_TEXT_LIMIT = LONG_TEXT_LIMIT
 PAUSED = "paused"
@@ -46,9 +46,9 @@ class Tracing:
     def __init__(
         self, settings: Settings | None, *, processor: SpanProcessor | None = None
     ) -> None:
-        """Without settings there is nothing to export to, and nothing is asked of the process.
+        """Без настроек некуда экспортировать, и у процесса ничего не спрашивают.
 
-        `processor` stands in for the exporter of the settings, as an in-memory one does in a test.
+        `processor` подставляется вместо экспортёра из настроек — как экспортёр в памяти в тесте.
         """
         self._settings = settings
         self._processor = processor
@@ -79,7 +79,7 @@ class Tracing:
         self._tracer = provider.get_tracer(INSTRUMENTATION)
 
     async def stop(self) -> None:
-        """Send what is queued before the process goes."""
+        """Отправить накопленное в очереди до того, как процесс завершится."""
         provider, self._provider, self._tracer = self._provider, None, trace.NoOpTracer()
         if provider is not None:
             await asyncio.to_thread(provider.shutdown)
@@ -93,10 +93,10 @@ class Tracing:
         attributes: Mapping[str, Any] | None = None,
         pause: type[BaseException] | None = None,
     ) -> Iterator[Span | None]:
-        """The current span while the block runs; `None` when tracing is off.
+        """Текущий спан, пока выполняется блок; `None`, когда экспорт трейсов выключен.
 
-        `pause` is the exception by which a node asks the customer or an operator for an
-        answer and stops: on the span it is a pause, not a failure.
+        `pause` — исключение, которым узел спрашивает клиента или
+        оператора и останавливается: для спана это пауза, а не сбой.
         """
         if self._provider is None:
             yield None
@@ -104,7 +104,7 @@ class Tracing:
         with self._tracer.start_as_current_span(
             name,
             attributes=_attributes(kind, attributes or {}),
-            # Written here instead: the standard record keeps the exception as it was worded.
+            # Исключение записываем здесь сами: стандартная запись оставила бы его в исходном виде.
             record_exception=False,
             set_status_on_exception=False,
         ) as span:
@@ -114,7 +114,8 @@ class Tracing:
                 if pause is not None and isinstance(error, pause):
                     span.set_attribute(PAUSED, True)
                 else:
-                    # The type, and the frames with every value redacted.
+                    # Тип исключения и кадры стека со всеми
+                    # значениями, очищенными от персональных данных.
                     span.set_status(Status(StatusCode.ERROR, type(error).__name__))
                     assert error.__traceback__ is not None
                     span.add_event(
@@ -139,9 +140,10 @@ class Tracing:
         text: str = "",
         output: str = "",
     ) -> None:
-        """A span for a call that is over and was timed by its caller, as a model call is.
+        """Спан для вызова, который уже закончился: время замерил вызывающий, как для вызова модели.
 
-        What the call saw and said is written before the span ends: after that nothing can be.
+        Что вызов увидел и что сказал, записывается до
+        конца спана: после этого записать уже ничего нельзя.
         """
         if self._provider is None:
             return
@@ -159,7 +161,7 @@ class Tracing:
 
 
 def show(span: Span | None, *, text: str, output: bool = False, limit: int = TEXT_LIMIT) -> None:
-    """Put a redacted text on a span as its input or its output."""
+    """Положить очищенный текст на спан как его вход или выход."""
     if span is None or not text:
         return
     key = OUTPUT if output else INPUT
@@ -168,7 +170,7 @@ def show(span: Span | None, *, text: str, output: bool = False, limit: int = TEX
 
 
 def mark(span: Span | None, attributes: Mapping[str, Any]) -> None:
-    """Put what a step decided on its span. Values that are not there are left out."""
+    """Записать на спан то, что решил шаг. Отсутствующие значения пропускаются."""
     if span is None:
         return
     for name, value in attributes.items():

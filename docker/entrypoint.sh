@@ -1,11 +1,11 @@
 #!/bin/sh
-# Every service of the demo image starts through here.
+# Через этот скрипт стартует каждый сервис демо-образа.
 #
-# The admin token of a demo is made once, before any service starts (docker/migrate.sh), when
-# none is set, and kept in a volume of the project. Every service that asks for the token reads
-# it here: the application at its console, and the mock services behind it — they take no chaos
-# from a token they do not know. It is printed to the console, where the one who started the
-# demo reads it (`make demo-token`), and never logged.
+# Токен интерфейса демо создаётся один раз до старта любого сервиса, если он не задан, и хранится
+# в томе проекта. Пишет его docker/migrate.sh — тот же скрипт запускает миграции. Каждый сервис,
+# которому нужен токен, читает его здесь. Приложение использует его для своего интерфейса
+# оператора, а mock-сервисы за ним не принимают сбои с незнакомым им токеном. Токен печатается
+# в консоль, где его видит запустивший демо (`make demo-token`), и никогда не попадает в лог.
 set -eu
 
 if [ -z "${ADMIN_TOKEN:-}" ] && [ -s /demo/admin_token ]; then

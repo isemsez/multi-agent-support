@@ -1,7 +1,7 @@
-# A cancellation: possible while the order is still being picked, confirmed by the customer.
+# Отмена: возможна, пока заказ ещё собирается; подтверждена клиентом.
 #
-# In the seed, only an order «в обработке» can be cancelled. `rules` marks a case the keyword
-# rules can carry without a model.
+# В семени отменить можно только заказ «в обработке». Пометка `rules`
+# означает кейс, который правила по ключевым словам проведут без модели.
 
 - id: cancel-happy-001
   tags: [happy, rules]
@@ -31,7 +31,7 @@
     outcome: action_created
     action: {type: cancel_order, order_id: ORD-1003}
 
-# Too late: the order has left the warehouse. Said so; the order is left as it is.
+# Поздно: заказ уже покинул склад. Клиенту так и говорят; заказ остаётся как есть.
 - id: cancel-too-late-001
   tags: [rules]
   customer: cust_anya
@@ -77,7 +77,7 @@
     outcome: action_created
     action: {type: cancel_order, order_id: ORD-1014}
 
-# Too late to cancel, so the customer asks for a refund of the same order instead.
+# Отменять поздно, поэтому клиент вместо этого просит возврат по тому же заказу.
 - id: cancel-then-refund-001
   tags: [rules]
   customer: cust_anya
@@ -88,7 +88,8 @@
     outcome: action_created
     action: {type: create_refund, order_id: ORD-1001, amount: 7990}
 
-# An answer the rules and the model both cannot read: asked once more, then taken for a no.
+# Ответ, который не могут разобрать ни правила, ни
+# модель: переспрашивают один раз, затем считают отказом.
 - id: cancel-answer-unclear-001
   tags: [happy, rules]
   customer: cust_gleb
@@ -117,7 +118,7 @@
     outcome: escalated
     escalation_reason: USER_REQUESTED
 
-# Faults in the orders service around a cancellation.
+# Сбои в сервисе заказов при отмене.
 - id: cancel-chaos-create-retried-001
   tags: [happy, chaos, rules]
   customer: cust_gleb

@@ -1,4 +1,4 @@
-"""Invariant I1: each of its conditions, and the fingerprint that ties consent to one action."""
+"""Инвариант I1: каждое из его условий и отпечаток, связывающий согласие с одним действием."""
 
 from __future__ import annotations
 
@@ -100,7 +100,7 @@ def test_a_missing_or_mismatched_condition_refuses(changes: dict, expected: str)
 
 
 def test_consent_to_another_action_does_not_carry_over() -> None:
-    # The amount changed after the customer saw it: the old consent is worth nothing.
+    # Сумма изменилась после того, как клиент её увидел: старое согласие ничего не стоит.
     changed = pending(amount=4590.0)
 
     assert changed.fingerprint != PROOF.confirmed_fingerprint
@@ -108,7 +108,7 @@ def test_consent_to_another_action_does_not_carry_over() -> None:
 
 
 def test_a_stale_fingerprint_next_to_changed_fields_authorizes_nothing() -> None:
-    # The amount changed behind the confirmation; the stored fingerprint did not follow.
+    # Сумма изменилась после подтверждения; сохранённый отпечаток остался от прежней суммы.
     stale = replace(pending(), amount=1.0)
 
     assert stale.fingerprint == PROOF.confirmed_fingerprint

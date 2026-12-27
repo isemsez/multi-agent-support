@@ -1,4 +1,5 @@
-"""What a real dialogue leaves behind: one trace per turn, the counters, and lines that name it."""
+"""Что остаётся от настоящего диалога: один трейс
+на ход, счётчики и строки, которые его называют."""
 
 from __future__ import annotations
 
@@ -48,7 +49,7 @@ class Traced:
 
 @pytest.fixture
 async def traced(harness: Harness) -> AsyncIterator[Traced]:
-    """The dialogue, from here on, keeps every span and every counter in memory."""
+    """Дальше диалог держит каждый спан и каждый счётчик в памяти."""
     recorder = Recorder.start()
     harness.runtime.obs = recorder.obs
     yield Traced(harness, recorder)
@@ -67,10 +68,10 @@ async def test_an_answer_is_one_trace_from_the_message_to_the_answer(traced: Tra
 
     assert done_of(events)["outcome"] == "answered"
     paths = recorder.paths()
-    # One trace for the turn, and every span of it hangs under the turn.
+    # Один трейс на ход, и каждый спан висит на этом ходе.
     assert [path for path in paths if ">" not in path] == ["turn"]
     assert {path.split(">")[1] for path in paths if path.startswith("turn>")} == ANSWER_NODES
-    # The model call hangs under the node that made it, the tool call likewise.
+    # Вызов модели висит на узле, который его сделал; так же и вызов инструмента.
     assert "turn>node.classify>llm.router" in paths
     assert "turn>node.get_order>tool.get_order" in paths
 
@@ -80,7 +81,7 @@ async def test_an_answer_is_one_trace_from_the_message_to_the_answer(traced: Tra
     assert turn.attributes["turn.number"] == 1
     assert turn.attributes["turn.outcome"] == "answered"
     assert turn.attributes["turn.intent"] == "order_status"
-    # The customer's message and the answer, as the trace shows them: personal data masked.
+    # Сообщение клиента и ответ, как их показывает трейс: персональные данные замаскированы.
     assert turn.attributes[INPUT] == "Где заказ ORD-1001? Мой номер [PHONE]"
     assert "ORD-1001" in str(turn.attributes[OUTPUT])
     assert PHONE not in json.dumps(dict(turn.attributes), ensure_ascii=False, default=str)
@@ -88,13 +89,13 @@ async def test_an_answer_is_one_trace_from_the_message_to_the_answer(traced: Tra
     router = recorder.span("llm.router")
     assert "Мой номер [PHONE]" in str(router.attributes[INPUT])
     assert router.attributes["llm.prompt_id"] == "router.classify@1"
-    assert str(router.attributes[OUTPUT]).startswith("{")  # the structured decision, as it came
+    assert str(router.attributes[OUTPUT]).startswith("{")  # структурированное решение как есть
 
-    # What stands between the customer and the rest is a guardrail.
+    # То, что стоит между клиентом и остальным, — защита.
     assert recorder.span("node.intake").attributes[KIND] == Kinds.GUARDRAIL.value
     assert recorder.span("node.qa_gate").attributes[KIND] == Kinds.GUARDRAIL.value
 
-    # And counted.
+    # И посчитано.
     assert counted(
         recorder,
         'support_turns_total{intent="order_status",outcome="answered",variant="stable"} 1.0',
@@ -121,7 +122,7 @@ async def test_a_pause_and_its_answer_are_two_traces_and_the_pause_is_not_a_fail
     assert waiting.attributes["paused"] is True
     assert waiting.status.status_code == StatusCode.UNSET
     assert waiting.events == ()
-    # Every span of the turn belongs to the one trace, the paused node included.
+    # Каждый спан хода принадлежит одному трейсу, включая остановленный узел.
     assert {span.context.trace_id for span in recorder.exporter.get_finished_spans()} == {
         recorder.span("turn").context.trace_id
     }
@@ -135,12 +136,12 @@ async def test_a_pause_and_its_answer_are_two_traces_and_the_pause_is_not_a_fail
     resumed = await harness.send("Да")
 
     assert done_of(resumed)["outcome"] == "action_created"
-    # The node ran again from its start and went on: a new span, with no pause on it.
+    # Узел перезапустился с начала и пошёл дальше: новый спан, без паузы.
     assert "paused" not in recorder.span("node.request_confirmation").attributes
     assert "turn>node.execute_action>tool.create_refund" in recorder.paths()
     turn = recorder.span("turn")
     assert turn.attributes["turn.outcome"] == "action_created"
-    assert turn.attributes["turn.llm_calls"] == 0  # a clear yes needs no model
+    assert turn.attributes["turn.llm_calls"] == 0  # ясное «да» не требует модели
     assert counted(
         recorder,
         'support_turns_total{intent="refund",outcome="action_created",variant="stable"} 1.0',
@@ -162,7 +163,7 @@ async def test_a_failed_call_is_on_its_span_in_the_counters_and_in_the_log(
     assert call.attributes["tool.error_code"] == code
     assert call.status.status_code == StatusCode.ERROR
     assert recorder.span("turn").attributes["turn.tool_errors"] == 1
-    # The node that asks the customer what to do is paused, not failed.
+    # Узел, который спрашивает клиента, что делать, остановлен, а не упал.
     assert recorder.span("node.handle_tool_failure").attributes["paused"] is True
 
     failure = next(line for line in logged.read() if line["event"] == "tool.failed")
@@ -177,8 +178,7 @@ async def test_a_failed_call_is_on_its_span_in_the_counters_and_in_the_log(
 async def test_an_order_that_is_not_there_is_a_refusal_not_a_failed_call(
     traced: Traced, logged: LogLines
 ) -> None:
-    """The service understood the request and answered "no": the dashboards must not count it
-    among the calls that did not work."""
+    """Сервис понял запрос и ответил «нет»: дашборды не должны считать вызов неудачным."""
     harness, recorder = traced.harness, traced.recorder
     routes(harness.llm, "order_status", "other")
 
@@ -229,16 +229,16 @@ async def test_the_lines_of_a_turn_name_the_conversation_the_turn_and_the_trace(
     assert finished["conversation_id"] == str(harness.conversation.id)
     assert finished["turn"] == 1
     assert finished["scenario_id"]
-    # The line and the trace of one turn are found from each other.
+    # Строка и трейс одного хода находят друг друга.
     assert finished["trace_id"] == format_trace_id(turn.context.trace_id)
     assert finished["outcome"] == "answered"
-    # `classify` and `prefetch` run side by side, so their order is not fixed.
+    # `classify` и `prefetch` работают параллельно, поэтому их порядок не закреплён.
     assert {line["node"] for line in lines if line["event"] == "node.finished"} == {
         name.removeprefix("node.") for name in ANSWER_NODES
     }
-    # The step is the label the stream shows; the node is the name the graph knows.
+    # Шаг — это метка из потока событий; узел — имя, известное графу.
     qa = next(line for line in lines if line.get("node") == "qa_gate")
     assert qa["step"] == "qa"
     assert qa["trace_id"] == finished["trace_id"]
-    # Nothing that was said is in any line.
+    # Ни в одной строке нет ничего из сказанного в диалоге.
     assert "СЕКРЕТНОЕСЛОВО" not in json.dumps(lines, ensure_ascii=False, default=str)

@@ -1,4 +1,5 @@
-"""The price table: cache split, unknown models, the catalogue in use, local models, roubles."""
+"""Таблица цен: разделение по кэшу, неизвестные
+модели, каталог в работе, локальные модели, рубли."""
 
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ from app.config import Settings
 from app.llm.pricing import DEFAULT_PATH, ModelPrice, Pricing
 from app.llm.types import Usage
 
-#: A table of one's own: the numbers of the catalogue move with the price list.
+#: У теста своя таблица: числа каталога меняются вместе с ценами роутера.
 DEAR = ModelPrice(input_cache_hit=2.0, input_cache_miss=50.0, output=400.0)
 TABLE = Pricing(
     {
@@ -45,8 +46,8 @@ def test_models_served_locally_are_free() -> None:
 
 
 def test_a_cost_in_dollars_is_read_in_roubles_at_the_rate_of_the_table() -> None:
-    """The router bills in roubles, and the table is its prices at one rate: a cost in dollars is
-    the roubles it bills at that same rate, and at no rate of the day."""
+    """Роутер считает в рублях, а таблица переводит его цены по одному курсу.
+    Стоимость в долларах — это его рубли по тому же курсу, и никак не по курсу дня."""
     assert TABLE.to_rubles(0.0125) == pytest.approx(1.0)
     assert TABLE.to_rubles(0.0) == 0.0
 
@@ -57,8 +58,8 @@ def catalogue() -> dict[str, object]:
 
 
 def test_the_catalogue_prices_the_models_in_use_and_says_whence_its_numbers() -> None:
-    """Found on moving to another source of the models: a name the catalog does not know is
-    priced as the dearest one, and the cheap model had cost as much as the strong."""
+    """Имя, которого нет в каталоге, оценивается по самой дорогой
+    модели. Иначе дешёвая модель стоила бы столько же, сколько сильная."""
     settings = Settings(_env_file=None)
     pricing = Pricing.load()
 
@@ -75,7 +76,7 @@ def test_the_catalogue_prices_the_models_in_use_and_says_whence_its_numbers() ->
 
 
 def test_the_default_price_is_never_below_a_model_of_the_catalogue() -> None:
-    """An unknown model priced below a known one would understate what a turn costs."""
+    """Неизвестная модель с ценой ниже известной занижала бы стоимость хода."""
     raw = catalogue()
     models, default = raw["models"], raw["default"]
     assert isinstance(models, dict) and isinstance(default, dict)
@@ -87,8 +88,8 @@ def test_the_default_price_is_never_below_a_model_of_the_catalogue() -> None:
 
 @pytest.mark.parametrize("rate", [0, -80, math.inf, math.nan, "80.77", None, True])
 def test_a_rate_that_is_no_positive_number_is_refused(rate: object) -> None:
-    """Nought or a negative rate would make every rouble figure wrong, and quietly; anything that
-    is no number would fail on every turn instead of at start-up."""
+    """Нулевой или отрицательный курс сделал бы неверной каждую цифру в рублях,
+    и тихо. Не число вместо курса падало бы на каждом ходу, а не при запуске."""
     with pytest.raises(ValueError, match="roubles for a dollar"):
         Pricing({}, DEAR, rub_per_usd=cast(float, rate))
 

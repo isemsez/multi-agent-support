@@ -1,4 +1,4 @@
-"""Errors of the tool layer: one code per failure, each with a wording the customer understands."""
+"""Ошибки слоя инструментов: один код на каждый сбой, у каждого — формулировка, понятная клиенту."""
 
 from __future__ import annotations
 
@@ -24,16 +24,16 @@ CUSTOMER_WORDS: dict[ToolErrorCode, str] = {
     "SERVICE_UNAVAILABLE": "Сервис временно недоступен.",
 }
 
-#: Another request with the same idempotency key is still running: a retry may replay its answer.
+#: Другой запрос с тем же ключом идемпотентности ещё выполняется: повтор может вернуть его ответ.
 IN_PROGRESS = "REQUEST_IN_PROGRESS"
 NOT_CANCELLABLE_CODES = frozenset({"ALREADY_CANCELLED", "NOT_CANCELLABLE"})
-#: Codes of calls that did not work. The others are the service answering "no" to a request
-#: it understood: an order that is not there, an action its rules refuse.
+#: Коды вызовов, которые не сработали. Остальные — ответ сервиса «нет» на
+#: понятный ему запрос: заказа не существует или действие запрещено его правилами.
 FAILED_CODES = frozenset({"SERVICE_UNAVAILABLE", "RATE_LIMITED", "INVALID_INPUT"})
 
 
 class ToolError(Exception):
-    """A tool call failed. `transient` marks the failures a retry could fix."""
+    """Вызов инструмента не удался. `transient` помечает сбои, которые может исправить повтор."""
 
     def __init__(
         self,
@@ -57,7 +57,7 @@ class ToolError(Exception):
 
     @property
     def failed(self) -> bool:
-        """The call did not work, as opposed to the service having answered with a refusal."""
+        """Вызов не сработал, в отличие от случая, когда сервис ответил отказом."""
         return self.transient or self.code in FAILED_CODES
 
     def to_dict(self) -> dict[str, Any]:
@@ -70,13 +70,13 @@ class ToolError(Exception):
 
 
 def classify(tool: str, status: int, code: str | None) -> tuple[ToolErrorCode, bool]:
-    """The tool error code and whether a retry could help, from the status and the body code."""
+    """Код ошибки инструмента и то, поможет ли повтор, — по статусу и коду из тела ответа."""
     if status == 429:
         return "RATE_LIMITED", True
     if status >= 500 or status == 408:
         return "SERVICE_UNAVAILABLE", True
     if status == 404:
-        # Also the answer to somebody else's order: the service does not reveal it exists.
+        # Так же сервис отвечает на чужой заказ: он не раскрывает, что тот существует.
         return "ORDER_NOT_FOUND", False
     if status == 409:
         if code in NOT_CANCELLABLE_CODES:

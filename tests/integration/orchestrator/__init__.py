@@ -1,1 +1,1 @@
-"""Orchestrator: the whole dialogue on real storage, scripted models, in-process services."""
+"""Оркестратор: весь диалог на настоящем хранилище, сценарные модели, сервисы в процессе."""

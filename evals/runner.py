@@ -1,4 +1,4 @@
-"""Runs the golden set on one arm, and writes down what came of every case.
+"""Запускает golden set на одной руке и записывает, чем кончился каждый кейс.
 
     python -m evals.runner                          # the stable variant, every case
     python -m evals.runner --arm no-rag --tag faq   # one arm, the cases with one tag
@@ -6,11 +6,11 @@
     python -m evals.runner --arm stable --no-cache  # every answer asked of the model
     python -m evals.runner --judge-again stable-2   # the judge alone, of a run's recorded answers
 
-Everything the run needs it owns or makes ready: a database of its own, the services in
-processes of their own, the knowledge base indexed, the answers of the model in a replay cache —
-so that running an arm again asks the model for nothing it has already answered. A replayed
-call takes no time: the turns it answered are left out of the latency, and counted; a run that
-is to measure the latency of the model reads nothing from the cache (`--no-cache`).
+Всё нужное прогону он держит при себе или готовит. Это собственная база данных, сервисы в
+    отдельных процессах, проиндексированная база знаний и ответы модели в кэше повторов.
+    Повторный запуск руки не спрашивает у модели ничего из уже отвеченного. Повторный
+    вызов времени не занимает: такие ходы исключены из задержки, но сосчитаны. Прогон,
+    который должен мерить задержку модели, не читает из кэша ничего (`--no-cache`).
 """
 
 from __future__ import annotations
@@ -77,13 +77,13 @@ log = structlog.get_logger(__name__)
 
 OUT = Path(__file__).parent / "out"
 KNOWLEDGE = Path(__file__).resolve().parents[1] / "data" / "knowledge"
-#: An eval run writes to a database of its own: never to the one the application serves from,
-#: whose canary counts the turns of a variant and whose budget counts the cost of every turn.
+#: Прогон оценки пишет в собственную базу данных — никогда в ту, из которой обслуживается
+#: приложение. В ней canary считает ходы варианта, а бюджет — стоимость каждого хода.
 EVAL_DATABASE = "support_bot_eval"
 
 
 class NoModel:
-    """Answers nothing. The run goes as the application does without a key: by its rules."""
+    """Ничего не отвечает. Прогон идёт, как идёт приложение без ключа: по своим правилам."""
 
     provider = "none"
 
@@ -132,19 +132,19 @@ class NoModel:
 
 @dataclass
 class Injected:
-    """What a test brings in place of what a run would make for itself."""
+    """То, что приносит тест вместо того, что прогон создал бы сам."""
 
     llm: LlmClient | None = None
     embedder: Embedder | None = None
     services: Services | None = None
-    #: Carries the calls of the tools to the services, without a socket.
+    #: Доставляет вызовы инструментов сервисам без сокета.
     transport: httpx2.AsyncBaseTransport | None = None
     database_url: str | None = None
     directory: Path | None = None
 
 
 class Runner:
-    """One arm over the golden set, with everything the turns need."""
+    """Одна рука по golden set со всем, что нужно ходам."""
 
     def __init__(
         self,
@@ -172,14 +172,14 @@ class Runner:
         self.store: Store | None = None
         self.db: Database | None = None
         self.closer: list[Callable[[], Any]] = []
-        #: What the run was run with, for the head of the report.
+        #: Чем прогон запускался — для шапки отчёта.
         self.models: dict[str, str] = {}
         self.prompts: dict[str, int] = {}
 
     async def open(self, *, fresh: bool = False, cache: bool = True) -> None:
-        """Make everything ready: the database, the services, the agents of the arm.
+        """Подготовить всё: базу данных, сервисы и агентов руки.
 
-        `cache` off: every answer is asked of the model, none is replayed.
+        `cache` выключен: каждый ответ спрашивается у модели, ни один не повторяется.
         """
         embedder = self._embedder_given or self._embedder()
         await prepare_database(self.database_url, embedder, fresh=fresh)
@@ -211,7 +211,7 @@ class Runner:
             store=store,
             prompts=prompts,
         )
-        # Every model and every prompt the arm names must be there before the first turn.
+        # Каждая модель и каждый промпт, названные в руке, должны быть на месте до первого хода.
         runtime.agents(self.release)
         self.orchestrator = Orchestrator(runtime, InMemorySaver(serde=checkpoint_serializer()))
         self.embedder = embedder
@@ -234,9 +234,9 @@ class Runner:
         return embedder_for(self.settings, redis)
 
     def given(self) -> Context:
-        """What the search hands the model for a question, for the judge: found again from the
-        index of the run, by the words of the question — the chunks the model was given, for the
-        search gives the same to the same. The closed book asks no base, and answers `None`."""
+        """Что поиск дал модели на вопрос — для судьи: находится заново по индексу
+        прогона, по словам вопроса. Это те же чанки, что получила модель: поиск
+        одинаковому даёт одинаковое. Закрытая книга базу не спрашивает и отвечает `None`."""
         if self.release.rag_mode == CLOSED_BOOK:
             return _no_base
         config = RetrievalConfig(
@@ -255,10 +255,10 @@ class Runner:
 
         return found
 
-    # --- Cases ---
+    # --- Кейсы ---
 
     async def run_case(self, case: Case) -> CaseResult:
-        """One dialogue from the seed of the services to the audit of what came of it."""
+        """Один диалог — от семени сервисов до аудита того, чем он кончился."""
         assert (
             self.services is not None and self.orchestrator is not None and self.store is not None
         )
@@ -282,7 +282,7 @@ class Runner:
                 user_id=case.customer, variant=self.release.variant, channel="eval"
             )
             for said in case.turns:
-                # Read again before every turn: which scenario is open lives on the row.
+                # Перечитывается перед каждым ходом: открытый сценарий записан в строке диалога.
                 conversation = await self.store.conversation(opened.id)
                 assert conversation is not None
                 result.turns.append(await self._turn(conversation, said, approve=case.approve))
@@ -312,8 +312,8 @@ class Runner:
         )
         approval = (question or {}).get("approval_id")
         if approval:
-            # An approval is the operator's to give: the eval gives it as the case says. As the
-            # console does it: the record of the decision first, the graph after.
+            # Одобрение — слово оператора: стенд даёт его, как велит кейс. Как
+            # это делает интерфейс оператора: сначала запись решения, потом граф.
             decision: Literal["approved", "rejected"] = "approved" if approve else "rejected"
             turn.approved = approve
             await self.store.decide_approval(UUID(str(approval)), decision, by="eval", note=None)
@@ -330,12 +330,12 @@ class Runner:
                 ),
                 turn,
             )
-        # What the cache answered of this turn took no time: the turn keeps count of it.
+        # Что кэш ответил в этом ходу, времени не заняло: ход ведёт ему счёт.
         turn.cached_calls = _replayed(self.llm) - replayed
         return turn
 
     async def _go(self, events: AsyncIterator[Event], turn: Turn) -> dict[str, Any] | None:
-        """Keep what a turn tells of itself; answer with the question it ended with, if any."""
+        """Сохранить то, что ход рассказал о себе; вернуть вопрос, которым он кончился, если был."""
         question: dict[str, Any] | None = None
         async for event in events:
             data = event.data
@@ -368,11 +368,12 @@ class Runner:
         return question
 
 
-# --- Getting ready ---
+# --- Подготовка ---
 
 
 async def prepare_database(url: str, embedder: Embedder, *, fresh: bool = False) -> None:
-    """A database for evals, made and migrated where there is none, with the knowledge indexed."""
+    """База данных для оценок: создаётся и мигрируется
+    там, где её нет, с проиндексированной базой знаний."""
     name = url.rsplit("/", 1)[1]
     admin = url.rsplit("/", 1)[0] + "/postgres"
     engine = create_async_engine(admin, isolation_level="AUTOCOMMIT")
@@ -409,12 +410,12 @@ def eval_url(settings: Settings) -> str:
 
 
 def _replayed(llm: LlmClient | None) -> int:
-    """How many calls the replay cache has answered so far; zero where there is no cache."""
+    """Сколько вызовов кэш повторов отработал к этому моменту; ноль, если кэша нет."""
     return getattr(getattr(llm, "replays", None), "hits", 0)
 
 
 async def _no_base(result: CaseResult, turn: Turn) -> None:
-    """The closed book: the model was handed nothing."""
+    """Закрытая книга: модели не дали ничего."""
 
 
 def _commit() -> str | None:
@@ -426,7 +427,7 @@ def _commit() -> str | None:
         return None
 
 
-# --- The command ---
+# --- Команда ---
 
 
 def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -510,11 +511,12 @@ async def main(argv: Sequence[str] | None = None, *, injected: Injected | None =
     results: list[CaseResult] = []
     judgements: list[Judgement] = []
     judge_cost = 0.0
-    # Without a model there is nothing for the judge to read that a model wrote.
+    # Без модели и читать нечего: судья читает написанное моделью.
     judging = not isinstance(llm, NoModel) and not args.no_judge
 
     def snapshot(complete: bool) -> dict[str, Any]:
-        """The run as it stands. Written after every case: a run that dies leaves what it had."""
+        """Прогон в текущем состоянии. Записывается после каждого
+        кейса: прогон, который умрёт, оставит то, что успел."""
         return {
             "run": {
                 "name": name,
@@ -566,11 +568,11 @@ async def main(argv: Sequence[str] | None = None, *, injected: Injected | None =
 async def judge_again(
     name: str, settings: Settings, every: Mapping[str, Arm], given: Injected
 ) -> int:
-    """Ask the judge again of the answers a run recorded — after a change to its prompt, or to
-    what it is given — and write the figures and the report of the run anew.
+    """Спросить судью заново об ответах, записанных прогоном, — после смены его
+    промпта или того, что ему дают, — и заново записать цифры и отчёт прогона.
 
-    The dialogues are not run again, and nothing of them changes: the cost of the judge is the
-    only one, and both the first asking and this one are kept in what the run says of itself.
+    Диалоги заново не запускаются, и в них ничего не меняется. Единственная стоимость —
+    стоимость судьи; и первый запрос, и этот сохраняются в том, что прогон говорит о себе.
     """
     directory = given.directory or OUT
     path = directory / name / "results.json"
@@ -587,7 +589,7 @@ async def judge_again(
         print("no key for the model in the settings", file=sys.stderr)
         return 2
     configure_logging("ERROR")
-    # The search is asked as the run asked it: by the release of that run, not by the one of today.
+    # Поиск спрашивается так, как спрашивал его прогон: по релизу того прогона, а не сегодняшнему.
     as_then = replace(every[arm], release=Release.model_validate(run["release"]))
     runner = Runner(
         settings,
@@ -617,7 +619,7 @@ async def judge_again(
         "prompts": judge_versions(),
         "asked_again": {"commit": _commit(), "cost_usd": cost},
     }
-    # A sample for a person was drawn of verdicts that are no longer there.
+    # Выборка для человека была составлена из вердиктов, которых больше нет.
     run.pop("review", None)
     run["figures"] = summarise(results, judgements)
     write(directory / name, run)
@@ -626,7 +628,7 @@ async def judge_again(
 
 
 def write(directory: Path, run: dict[str, Any]) -> None:
-    """The run in two forms: everything that was written down, and the report made of it."""
+    """Прогон в двух видах: всё, что было записано, и отчёт, составленный из этого."""
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "results.json").write_text(
         json.dumps(run, ensure_ascii=False, indent=1), encoding="utf-8"
@@ -642,7 +644,7 @@ def _wanted(cases: Sequence[Case], args: argparse.Namespace) -> list[Case]:
 
 
 def _say(result: CaseResult) -> None:
-    """One line per case, as it ends: what came of it, and what it failed."""
+    """По строке на кейс по его завершении: чем он кончился и в чём провалился."""
     last = result.last
     came = result.error or (f"{last.outcome} {last.intent or ''}".strip() if last else "nothing")
     failed = [check.name for check in result.checks if check.passed is False]

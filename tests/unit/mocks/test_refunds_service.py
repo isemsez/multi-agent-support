@@ -1,4 +1,4 @@
-"""refunds-service: eligibility rules, creation, invariants, upstream failures."""
+"""refunds-service: правила права на возврат, создание, инварианты, сбои вышестоящих сервисов."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from mocks.refunds_service.upstream import OrdersUpstream
 from tests.helpers import ADMIN_TOKEN, ANYA, BORIS, GLEB, VERA, MockApps, asgi_client
 
 ELIGIBILITY_CASES = [
-    # order, customer, window days, eligible, code, max amount
+    # заказ, клиент, дни окна, право на возврат, код, максимальная сумма
     ("ORD-1001", ANYA, 14, True, "OK", 7990.0),
     ("ORD-1002", ANYA, 14, False, "RETURN_WINDOW_CLOSED", 0.0),
     ("ORD-1002", ANYA, 30, True, "OK", 4590.0),
@@ -118,7 +118,7 @@ async def test_second_refund_with_a_new_key_is_rejected(mock_apps: MockApps) -> 
             headers={"X-Customer-Id": ANYA, "Idempotency-Key": "k2"},
         )
 
-    # One refund per order, whatever the keys: the repeat is a conflict with what was done.
+    # Один возврат на заказ, каковы бы ни были ключи: повтор — конфликт с уже сделанным.
     assert response.status_code == 409
     assert response.json()["code"] == "ALREADY_REFUNDED"
 
@@ -154,7 +154,7 @@ async def test_key_is_required(mock_apps: MockApps) -> None:
 
 
 async def test_unavailable_orders_service_is_reported(mock_apps: MockApps) -> None:
-    # Port 1 on localhost refuses connections immediately.
+    # Порт 1 на localhost сразу отклоняет соединения.
     app = mock_apps.refunds(orders_service_url="http://127.0.0.1:1")
     async with asgi_client(app) as client:
         response = await client.post(
@@ -183,7 +183,8 @@ async def test_chaos_timeout_then_retry_replays(mock_apps: MockApps) -> None:
 
 
 async def test_ledger_refuses_a_second_refund_directly(mock_apps: MockApps) -> None:
-    # Defense in depth: a caller that bypasses eligibility still cannot create two refunds.
+    # Защита в глубину: вызывающий, обходящий проверку
+    # права на возврат, всё равно не создаст два возврата.
     async with asgi_client(mock_apps.orders()) as orders_client:
         order = await OrdersUpstream(orders_client).get_order("ORD-1015", GLEB)
     ledger = RefundLedger.open(

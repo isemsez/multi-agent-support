@@ -1,4 +1,4 @@
-"""Versioned prompt files: front matter carries id and version, the body is a Jinja template."""
+"""Версионированные файлы промптов: front matter несёт id и версию, тело — шаблон Jinja."""
 
 from __future__ import annotations
 
@@ -14,15 +14,16 @@ from jinja2 import Environment, StrictUndefined, Template, TemplateError
 
 from app.llm.types import ChatMessage, ChatRole
 
-#: Prompt files live next to this module, in a folder per agent.
+#: Файлы промптов лежат рядом с этим модулем, по папке на агента.
 PROMPTS_DIR = Path(__file__).resolve().parent
 FRONT_MATTER = compile_pattern(r"\A---\n(.*?)\n---\n(.*)\Z", MULTILINE | DOTALL)
-#: The line between the system part and the user part of a prompt.
+#: Строка-разделитель между системной и пользовательской частью промпта.
 SEPARATOR = compile_pattern(r"^%%%\s*$", MULTILINE)
 
 
 class PromptError(Exception):
-    """A malformed prompt file or a missing variable: a programming error, not a runtime one."""
+    """Испорченный файл промпта или переменная, которой не
+    было: это ошибка программирования, а не времени выполнения."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,7 +34,7 @@ class RenderedPrompt:
 
 
 class PromptRegistry:
-    """Every version of every prompt loads once; variants choose a version by id."""
+    """Каждая версия каждого промпта загружается один раз; варианты выбирают версию по id."""
 
     def __init__(
         self, directory: Path = PROMPTS_DIR, *, overrides: Mapping[str, int] | None = None
@@ -56,7 +57,7 @@ class PromptRegistry:
     def render(
         self, prompt_id: str, /, *, version: int | None = None, **variables: Any
     ) -> RenderedPrompt:
-        """The latest version by default; the active variant's version unless told otherwise."""
+        """По умолчанию — последняя версия; иначе версия активного варианта."""
         chosen = version if version is not None else self._overrides.get(prompt_id)
         if chosen is None:
             versions = self.versions(prompt_id)
@@ -80,19 +81,19 @@ class PromptRegistry:
         return sorted(version for name, version in self._templates if name == prompt_id)
 
     def ids(self) -> list[str]:
-        """Every prompt the registry holds, by id."""
+        """Все промпты, что есть в реестре, по id."""
         return sorted({name for name, _ in self._templates})
 
     def with_versions(self, versions: Mapping[str, int]) -> PromptRegistry:
-        """The same prompts with other versions active, as a variant fixes them. A prompt not
-        named keeps the version it had: the one set before, or the latest."""
+        """Те же промпты с другими активными версиями — как их задаёт вариант. Промпт,
+        который не назван, сохраняет прежнюю версию: назначенную раньше или последнюю."""
         clone = object.__new__(PromptRegistry)
         clone._overrides = {**self._overrides, **versions}
-        clone._templates = self._templates  # read-only, and loading is the expensive part
+        clone._templates = self._templates  # только для чтения, а дорогое здесь — загрузка
         return clone
 
     def active_versions(self) -> dict[str, int]:
-        """The version each prompt renders at, as things stand: the one set, or the latest."""
+        """Версия, в которой каждый промпт рендерится сейчас: назначенная или последняя."""
         return {
             prompt_id: self._overrides.get(prompt_id, self.versions(prompt_id)[-1])
             for prompt_id in self.ids()

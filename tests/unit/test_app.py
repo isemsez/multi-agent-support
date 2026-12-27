@@ -36,8 +36,8 @@ def test_checkpoint_dsn_drops_the_sqlalchemy_driver(url: str, expected: str) -> 
 
 
 def test_the_start_says_what_is_missing_to_use_everything(logged: LogLines) -> None:
-    """Found while following the instructions for a first run: without a token the operator's
-    console opens, its sign-in answers "not found", and nothing had said why."""
+    """Без токена интерфейс оператора открывается, вход отвечает 404, и ничто
+    не говорит почему. Запуск пишет, чего не хватает, чтобы пользоваться всем."""
     settings = Settings(_env_file=None, environment="test")
     assert (settings.llm_api_key, settings.admin_token) == (None, None)
 
@@ -47,7 +47,8 @@ def test_the_start_says_what_is_missing_to_use_everything(logged: LogLines) -> N
     assert "DEEPSEEK_API_KEY" in hints["llm.not_configured"]
     assert "ADMIN_TOKEN" in hints["admin.not_configured"]
 
-    # Nothing is said of what is in place, and the console switched off needs no token.
+    # О том, что уже на месте, ничего не говорится, а
+    # выключенному интерфейсу оператора токен не нужен.
     settings.admin_token = SecretStr("token")
     settings.admin_enabled = False
     startup_notes(settings)

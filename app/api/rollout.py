@@ -1,7 +1,7 @@
-"""The admin routes of the rollout: flags, versions, a rollback, the shadow, the index, chaos.
+"""Admin-маршруты механизма внедрения: флаги, версии, откат, тень, индекс, сбои.
 
-What the routes do is in `RolloutService`, without HTTP, as the work with a dialogue is in
-`ChatService`. A refusal says why, in the one error shape of the API.
+То, что делают маршруты, лежит в `RolloutService`, без HTTP, — как работа с
+диалогом лежит в `ChatService`. Отказ объясняет причину в едином формате ошибок API.
 """
 
 from __future__ import annotations
@@ -30,9 +30,9 @@ from app.rollout.variants import STABLE, VariantsError
 router = APIRouter(prefix="/admin", tags=["admin"])
 Context = Annotated[AppContext, Depends(get_context)]
 
-#: The knowledge base as it is in the repository.
+#: База знаний в том виде, в каком она лежит в репозитории.
 KNOWLEDGE = Path(__file__).resolve().parents[2] / "data" / "knowledge"
-#: How many replays the console is shown at once.
+#: Сколько повторных прогонов интерфейс оператора показывает за раз.
 RUNS_SHOWN = 100
 
 
@@ -60,10 +60,10 @@ class RolloutService:
             raise ApiError(503, "not_built", "В этом процессе нет доступа к сервисам.")
         return chaos
 
-    # --- Flags, traffic, the journal ---
+    # --- Флаги, трафик, журнал ---
 
     async def state(self) -> dict[str, Any]:
-        """The flags, the share of the traffic, what the canary saw last, and the journal."""
+        """Флаги, доля трафика, что canary видел последним, и журнал."""
         flags = await self.releases.flags.all()
         candidate = flags.candidate
         live = flags.candidate_live
@@ -85,17 +85,18 @@ class RolloutService:
         }
 
     async def set_flag(self, key: str, value: Mapping[str, Any]) -> dict[str, Any]:
-        """Change a flag. What is sent goes over what the flag holds; the unsent keeps its value."""
+        """Изменить флаг. Отправленное замещает то, что
+        хранит флаг; неотправленное сохраняет значение."""
         try:
             clean = await self.releases.set_flag(key, value, by=ADMIN)
         except FlagError as error:
             raise ApiError(422, "flag_refused", f"Изменение не применено: {error}") from error
         return {"key": key, "value": clean}
 
-    # --- Versions ---
+    # --- Версии ---
 
     async def versions(self) -> dict[str, Any]:
-        """Every prompt with its versions and who pins it, the index, the variants."""
+        """Каждый промпт со своими версиями и тем, кто его закрепил, индекс, варианты."""
         releases = self.releases
         registry = self.context.prompts
         flags = await releases.flags.all()
@@ -113,7 +114,8 @@ class RolloutService:
                     "id": prompt_id,
                     "versions": here,
                     "latest": here[-1],
-                    # Where the stable variant runs it now: a pin, or else the latest.
+                    # Какая версия работает у стабильного варианта
+                    # сейчас: закреплённая, иначе последняя.
                     "active": serving.prompts.get(prompt_id, here[-1]),
                     "pinned_by": (
                         "flag"
@@ -141,7 +143,7 @@ class RolloutService:
             ],
         }
 
-    # --- A rollback ---
+    # --- Откат ---
 
     async def rollback(self, target: str, to: str, reason: str) -> dict[str, Any]:
         try:
@@ -155,10 +157,10 @@ class RolloutService:
             "moved": rolled.moved,
         }
 
-    # --- The shadow ---
+    # --- Тень ---
 
     async def shadow(self) -> dict[str, Any]:
-        """The switch, the queue, what came of the replays, and the last of them."""
+        """Переключатель, очередь, чем закончились повторные прогоны, и последние из них."""
         flags = await self.releases.flags.all()
         runs = await self.context.store.shadow_runs(limit=RUNS_SHOWN)
         results = Counter(str(run["candidate"].get("result")) for run in runs)
@@ -178,10 +180,10 @@ class RolloutService:
             "runs": [_shadow_view(run, self.context.pricing.rub_per_usd) for run in runs],
         }
 
-    # --- The knowledge base ---
+    # --- База знаний ---
 
     async def reindex(self) -> dict[str, Any]:
-        """Read the knowledge base from the repository again, and index what changed."""
+        """Прочитать базу знаний из репозитория заново и переиндексировать изменившееся."""
         async with self.context.db.session() as session:
             reports = await ingest_directory(session, KNOWLEDGE, self.context.embedder)
             index = await index_status(session)
@@ -189,8 +191,8 @@ class RolloutService:
 
 
 def _shadow_view(run: Mapping[str, Any], rub_per_usd: float) -> dict[str, Any]:
-    """A replay as the console reads it: where its cost differs, the two figures in roubles too.
-    The record itself keeps dollars."""
+    """Повторный прогон в том виде, как его читает интерфейс оператора: в
+    расхождении по стоимости обе цифры и в рублях. Сама запись хранит доллары."""
     diff = run.get("diff") or {}
     cost = diff.get("cost")
     if not cost:

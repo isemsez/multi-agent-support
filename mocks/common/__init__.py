@@ -1,4 +1,4 @@
-"""Code shared by the mock services."""
+"""Код, общий для mock-сервисов."""
 
 from mocks.common.admin import (
     AdminGuard,

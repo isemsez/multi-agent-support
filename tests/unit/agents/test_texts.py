@@ -1,4 +1,4 @@
-"""The fixed texts of the bot."""
+"""Фиксированные тексты бота."""
 
 from __future__ import annotations
 
@@ -128,7 +128,7 @@ def test_policy_reasons(code: str, policy_ref: str, expected: str) -> None:
     text = policy_reason(eligibility)
 
     assert text == "Вернуть товар за заказ ORD-1001 сейчас нельзя: " + expected
-    # The rule as the service names it is for the trace, not for the customer.
+    # Название правила, как его даёт сервис, — для трейса, а не для клиента.
     assert "refund_policy:" not in text
 
 

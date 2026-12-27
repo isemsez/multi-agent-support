@@ -1,4 +1,4 @@
-"""Helpers shared by tests: constants, in-process clients, mock service factories."""
+"""Помощники, общие для тестов: константы, клиенты внутри процесса, фабрики mock-сервисов."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ from mocks.refunds_service.main import RefundsServiceSettings
 from mocks.refunds_service.main import create_app as create_refunds_app
 from mocks.refunds_service.upstream import OrdersUpstream
 
-# Frozen clock for every mock service in tests. Ages in data/seed are relative to it.
+# Замороженные часы для каждого mock-сервиса в тестах. Возрасты в data/seed отсчитываются от них.
 FROZEN_NOW = "2026-06-01T12:00:00+00:00"
 ADMIN_TOKEN = "test-admin-token"
 
@@ -50,14 +50,14 @@ CUSTOMERS = [ANYA, BORIS, VERA, GLEB]
 
 
 def asgi_client(app: FastAPI, base_url: str = "http://test") -> httpx2.AsyncClient:
-    """HTTP client that calls an ASGI app in-process, without network."""
+    """HTTP-клиент, который вызывает ASGI-приложение внутри процесса, без сети."""
     return httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url=base_url)
 
 
 class ServiceRouter(httpx2.AsyncBaseTransport):
-    """Carries requests to the in-process mock services, by port: 8001 orders, 8002 refunds.
+    """Доставляет запросы внутрипроцессным mock-сервисам по порту: 8001 — заказы, 8002 — возвраты.
 
-    A port in `away` is nobody's: the connection is refused, as to a service that is down.
+    Порт из `away` ничей: соединение отклоняется, как к упавшему сервису.
     """
 
     def __init__(
@@ -78,14 +78,14 @@ class ServiceRouter(httpx2.AsyncBaseTransport):
 
 
 async def no_sleep(delay: float) -> None:
-    """Retries do not wait in tests."""
+    """Повторы в тестах не ждут."""
 
 
 class MockApps:
-    """Factories for in-process mock services that share one in-memory key-value store.
+    """Фабрики внутрипроцессных mock-сервисов с общим хранилищем ключ-значение в памяти.
 
-    Every service gets the same frozen clock and state directory, so a service re-created from
-    the same factories behaves like a restarted process.
+    Каждый сервис получает те же замороженные часы и каталог состояния. Поэтому
+    сервис, заново созданный теми же фабриками, ведёт себя как перезапущенный процесс.
     """
 
     def __init__(self, state_dir: Path) -> None:
@@ -147,14 +147,14 @@ class MockApps:
 
 @dataclass(frozen=True)
 class Sse:
-    """One server-sent event as it arrived."""
+    """Одно событие SSE в том виде, как оно пришло."""
 
     event: str
     data: Any
 
 
 def parse_sse(body: str) -> list[Sse]:
-    """The events of an SSE body. Comment lines, the keep-alive ones, are not events."""
+    """События из тела SSE. Строки-комментарии — те самые keep-alive — событиями не считаются."""
     events: list[Sse] = []
     for block in body.split("\n\n"):
         name, data = "message", []
@@ -174,9 +174,9 @@ def sse_events(events: list[Sse], name: str) -> list[Any]:
 
 @dataclass
 class Recorder:
-    """Spans and counters kept in memory: what Phoenix and Prometheus would have got.
+    """Спаны и счётчики в памяти: то, что получили бы Phoenix и Prometheus.
 
-    Each has a registry and a tracer of its own, so a test reads exactly what it caused.
+    У каждого свой реестр и свой трейсер, поэтому тест читает ровно то, что сам вызвал.
     """
 
     obs: Observability
@@ -193,9 +193,9 @@ class Recorder:
         await self.obs.stop()
 
     def paths(self) -> list[str]:
-        """Every finished span as its path from the root of its trace, in the order they ended.
+        """Каждый завершённый спан в виде пути от корня своего трейса, в порядке завершения.
 
-        Spans end leaves first, so a parent may come later in the list than its children.
+        Спаны завершаются с листьев, поэтому родитель может оказаться в списке позже своих детей.
         """
         spans = self.exporter.get_finished_spans()
         by_id = {span.context.span_id: span for span in spans}
@@ -207,7 +207,7 @@ class Recorder:
         return [path(span) for span in spans]
 
     def span(self, name: str) -> ReadableSpan:
-        """The last span with this name."""
+        """Последний спан с этим именем."""
         found = [span for span in self.exporter.get_finished_spans() if span.name == name]
         assert found, f"no span {name!r} among {self.paths()}"
         return found[-1]
